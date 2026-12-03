@@ -50,6 +50,14 @@ unit-tested in `test/audio-analysis.test.mjs`.
   (辉光强度 slider; 0 turns it off on slower Macs).
 
   ![Before and after bloom](docs/media/bloom-before-after.png)
+- **Immersive lyrics.** Word-timed NetEase lyrics (`/lyric/new`, YRC) fill
+  left to right as each word is sung; songs with only line timing (LRC) sweep
+  the whole line. Lines move with a staggered spring, fade and blur with
+  distance from the sung line, show translations, and long instrumental gaps
+  get three breathing dots. Scroll to browse; it eases back after a pause.
+  Parsing and timing live in [`app/lyrics.js`](app/lyrics.js) with tests.
+
+  ![Lyrics before and after](docs/media/lyrics-before-after.png)
 - **Frame-rate independent.** All smoothing and decay is scaled by frame time,
   so 60 Hz and 120 Hz displays look the same.
 

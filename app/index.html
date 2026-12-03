@@ -415,52 +415,91 @@
     text-align: center;
   }
 
+  /* ── Immersive lyrics ──────────────────────────────────────────────
+     Lines move with a staggered spring (each line slightly after the one
+     above it), fade and blur with distance from the sung line, and the sung
+     line fills left-to-right word by word (karaoke) via --p on each word. */
   #lyrics-wrap {
     flex: 1;
-    overflow-y: auto;
-    padding: 10px 0;
-    display: flex;
-    flex-direction: column;
+    overflow: hidden;
+    position: relative;
     margin-top: 10px;
+    padding: 0;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 80%, transparent 100%);
+            mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 80%, transparent 100%);
   }
-
-  #lyrics-wrap::-webkit-scrollbar { width: 3px; }
-  #lyrics-wrap::-webkit-scrollbar-track { background: transparent; }
-  #lyrics-wrap::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 2px; }
 
   .lyric-line {
-    padding: 8px 20px;
-    font-size: 13px;
-    color: rgba(255,255,255,0.28);
-    font-weight: 400;
-    line-height: 1.7;
-    cursor: pointer;
-    transition: color 0.4s, font-size 0.3s, font-weight 0.3s;
-    text-align: center;
-  }
-
-  .lyric-line.near { color: rgba(255,255,255,0.48); }
-  .lyric-line:hover { color: rgba(255,255,255,0.60); }
-
-  .lyric-line.active {
-    font-size: 15px;
-    color: rgba(255,255,255,0.92);
+    --dist: 3;
+    padding: 9px 22px;
+    font-size: 17px;
     font-weight: 700;
-    text-shadow: 0 0 28px var(--accent-glow, rgba(122,44,255,0.20));
+    line-height: 1.45;
+    letter-spacing: 0.01em;
+    text-align: left;
+    cursor: pointer;
+    color: rgba(255,255,255,0.9);
+    transform-origin: left center;
+    opacity: calc(1 - min(var(--dist), 4) * 0.19);
+    filter: blur(calc(min(var(--dist), 5) * 0.55px));
+    transition:
+      transform 0.72s cubic-bezier(0.22, 1.18, 0.36, 1),
+      opacity 0.5s ease, filter 0.5s ease;
+    will-change: transform;
+  }
+  .lyric-line.active { --dist: 0; }
+  #lyrics-wrap:hover .lyric-line,
+  #lyrics-wrap.browsing .lyric-line { filter: none; opacity: max(0.55, calc(1 - min(var(--dist), 4) * 0.19)); }
+  .lyric-line:hover { opacity: 1 !important; }
+
+  .lyric-text { display: block; }
+  .lw {
+    --p: 0;
+    color: transparent;
+    background-image: linear-gradient(90deg,
+      #fff calc(var(--p) * 115% - 15%),
+      rgba(255,255,255,0.34) calc(var(--p) * 115%));
+    -webkit-background-clip: text;
+            background-clip: text;
+  }
+  .lyric-line:not(.active) .lw { background-image: none; color: rgba(255,255,255,0.34); }
+  .lyric-line.sung:not(.active) .lw { color: rgba(255,255,255,0.5); }
+  .lyric-line.active .lyric-text {
+    filter: drop-shadow(0 0 14px var(--accent-glow, rgba(122,44,255,0.35)));
   }
 
   .lyric-trans {
-    font-size: 11px;
-    color: rgba(255,255,255,0.26);
-    text-align: center;
-    padding: 1px 20px 5px;
-    line-height: 1.5;
-    transition: color 0.4s;
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(255,255,255,0.42);
+    padding-top: 3px;
+    line-height: 1.45;
   }
+  .lyric-line.active .lyric-trans { color: rgba(255,255,255,0.7); }
 
-  .lyric-line.near .lyric-trans { color: rgba(255,255,255,0.32); }
-  .lyric-line.active .lyric-trans {
-    color: rgba(255,255,255,0.52);
+  /* Instrumental gap: three dots breathe and fill in over the gap */
+  .lyric-interlude {
+    display: flex; gap: 7px;
+    padding: 0 22px;
+    height: 0; overflow: hidden; opacity: 0;
+    transition: height 0.4s ease, opacity 0.4s ease, transform 0.72s cubic-bezier(0.22, 1.18, 0.36, 1);
+  }
+  .lyric-interlude.on { height: 34px; opacity: 1; align-items: center; }
+  .lyric-interlude i {
+    --p: 0;
+    width: 8px; height: 8px; border-radius: 50%;
+    background: rgba(255,255,255, calc(0.25 + var(--p) * 0.7));
+    transform: scale(calc(0.8 + var(--p) * 0.35));
+    animation: lyricBreathe 1.6s ease-in-out infinite;
+  }
+  .lyric-interlude i:nth-child(2) { animation-delay: 0.2s; }
+  .lyric-interlude i:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes lyricBreathe { 50% { translate: 0 -2px; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lyric-line, .lyric-interlude { transition: opacity 0.3s ease; }
+    .lyric-interlude i { animation: none; }
   }
 
   .song-art-wrap {
@@ -482,6 +521,7 @@
   }
 
   #no-lyrics {
+    position: absolute; inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1017,7 +1057,7 @@
     #right-song-title { font-size: 17px; padding-top: 12px; }
     #right-song-artist { font-size: 9px; }
     #right-metrics { padding: 8px 16px 10px; }
-    .lyric-line { padding-left: 16px; padding-right: 16px; }
+    .lyric-line { padding-left: 16px; padding-right: 16px; font-size: 15px; }
 
     #bottom-bar {
       left: 12px;
@@ -1512,6 +1552,7 @@
 import * as THREE from './vendor/three.module.js';
 import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
+import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes } from './lyrics.js';
 import { AudioFeatures, BeatDetector, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
 
 // ===================================================================
@@ -2949,6 +2990,7 @@ function animate() {
   time += delta;
 
   updateAudio(delta);
+  tickLyrics();
 
   // ── Beat onset detection: kick-band (40-150 Hz) spectral flux + adaptive threshold ──
   // Flux = positive spectral change = attack transients, so it fires on every
@@ -3454,39 +3496,56 @@ async function getSongDetail(id) {
 }
 
 async function getLyric(id) {
-  const data = await api(`/lyric?id=${id}`);
-  return { lrc: data.lrc?.lyric || '', tlyric: data.tlyric?.lyric || '' };
+  // /lyric/new adds word-timed YRC lyrics when the song has them; fall back to /lyric.
+  let data = null;
+  try { data = await api(`/lyric/new?id=${id}`); } catch (_) { /* older API */ }
+  if (!data?.lrc?.lyric && !data?.yrc?.lyric) data = await api(`/lyric?id=${id}`);
+  return { lrc: data.lrc?.lyric || '', tlyric: data.tlyric?.lyric || '', yrc: data.yrc?.lyric || '' };
 }
 
 // ===================================================================
 // LRC PARSER
 // ===================================================================
-function parseLRC(lrc) {
-  const lines = [];
-  const re = /\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)/g;
-  let m;
-  while ((m = re.exec(lrc)) !== null) {
-    const min = parseInt(m[1]);
-    const sec = parseInt(m[2]);
-    const ms  = m[3].length === 2 ? parseInt(m[3]) * 10 : parseInt(m[3]);
-    const time = min * 60 + sec + ms / 1000;
-    const text = m[4].trim();
-    if (text) lines.push({ time, text });
-  }
-  lines.sort((a, b) => a.time - b.time);
-  return lines;
-}
+// parseLRC lives in ./lyrics.js
 
 // ===================================================================
 // LYRIC SYNC
 // ===================================================================
+// Lyric view state. Lines are positioned by translating each element (not by
+// scrolling) so every line can move with its own small delay — the staggered
+// "spring" feel — and so the sung line can sit at a fixed reading height.
+const lyricView = {
+  els: [],          // .lyric-line elements, one per state.lyrics line
+  wordEls: [],      // per line: the .lw word spans
+  interludes: [],   // [{ after, start, end, el, dots }]
+  active: -2,
+  userOffset: 0,    // px the listener scrolled away from the sung line
+  browseTimer: 0,
+};
+
+function layoutLyrics(immediate = false) {
+  const wrap = document.getElementById('lyrics-wrap');
+  const { els, active } = lyricView;
+  if (!wrap || !els.length) return;
+  const anchor = els[Math.max(active, 0)];
+  const target = anchor.offsetTop + anchor.offsetHeight / 2 - wrap.clientHeight * 0.4;
+  const y = -(target + lyricView.userOffset);
+  els.forEach((el, i) => {
+    const d = Math.abs(i - active);
+    el.style.setProperty('--dist', String(active < 0 ? 2 : d));
+    // Lines below the sung one follow a little later → wave-like stagger.
+    const delay = immediate ? 0 : Math.max(0, Math.min(i - active + 1, 7)) * 45;
+    el.style.transitionDelay = `${delay}ms, 0ms, 0ms`;
+    const scale = i === active ? 1 : 0.94;
+    el.style.transform = `translateY(${y}px) scale(${scale})`;
+    if (immediate) { el.style.transition = 'none'; void el.offsetWidth; el.style.transition = ''; }
+  });
+  for (const gap of lyricView.interludes) gap.el.style.transform = `translateY(${y}px)`;
+}
+
 function syncLyrics() {
   if (!state.lyrics.length) return;
-  const t = audio.currentTime;
-  let idx = -1;
-  for (let i = state.lyrics.length - 1; i >= 0; i--) {
-    if (t >= state.lyrics[i].time) { idx = i; break; }
-  }
+  const idx = activeLineIndex(state.lyrics, audio.currentTime);
   if (idx !== state.currentLyricIndex) {
     state.currentLyricIndex = idx;
     renderLyricHighlight(idx);
@@ -3494,33 +3553,108 @@ function syncLyrics() {
 }
 
 function renderLyricHighlight(activeIdx) {
-  const lines = document.querySelectorAll('.lyric-line');
-  lines.forEach((el, i) => {
-    const dist = Math.abs(i - activeIdx);
+  lyricView.active = activeIdx;
+  lyricView.els.forEach((el, i) => {
     el.classList.toggle('active', i === activeIdx);
-    el.classList.toggle('near', dist === 1 || dist === 2);
+    el.classList.toggle('sung', i < activeIdx);
   });
-  if (activeIdx >= 0 && lines[activeIdx]) {
-    lines[activeIdx].scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (!document.getElementById('lyrics-wrap')?.classList.contains('browsing')) lyricView.userOffset = 0;
+  layoutLyrics();
+}
+
+// Per-frame: karaoke fill of the sung line and the interlude dots. Cheap —
+// only the active line's words are touched.
+function tickLyrics() {
+  if (!state.lyrics.length || !lyricView.els.length) return;
+  const t = audio.currentTime;
+  syncLyrics();
+  const i = lyricView.active;
+  if (i >= 0) {
+    const line = state.lyrics[i];
+    const spans = lyricView.wordEls[i];
+    for (let w = 0; w < spans.length; w++) {
+      spans[w].style.setProperty('--p', wordProgress(line.words[w], t).toFixed(3));
+    }
+  }
+  for (const gap of lyricView.interludes) {
+    const on = t >= gap.start + 0.3 && t < gap.end - 0.25;
+    gap.el.classList.toggle('on', on);
+    if (on) {
+      const p = (t - gap.start) / (gap.end - gap.start);
+      gap.dots.forEach((dot, k) => dot.style.setProperty('--p', Math.min(Math.max(p * 3 - k, 0), 1).toFixed(3)));
+    }
   }
 }
 
-function renderLyrics(lyrics, transMap = new Map()) {
+function renderLyrics(lines, transMap = new Map()) {
   const wrap = document.getElementById('lyrics-wrap');
-  if (!lyrics.length) {
+  lyricView.els = []; lyricView.wordEls = []; lyricView.interludes = [];
+  lyricView.active = -2; lyricView.userOffset = 0;
+  if (!lines.length) {
     wrap.innerHTML = '<div id="no-lyrics">暂无歌词</div>';
     return;
   }
   wrap.innerHTML = '';
-  lyrics.forEach((line) => {
+  const gaps = findInterludes(lines);
+  const addGap = after => {
+    const gap = gaps.find(g => g.after === after);
+    if (!gap) return;
+    const el = document.createElement('div');
+    el.className = 'lyric-interlude';
+    el.innerHTML = '<i></i><i></i><i></i>';
+    wrap.appendChild(el);
+    lyricView.interludes.push({ ...gap, el, dots: [...el.children] });
+  };
+  addGap(-1);
+  lines.forEach((line, i) => {
     const div = document.createElement('div');
     div.className = 'lyric-line';
-    const trans = transMap.get(line.time);
-    div.innerHTML = `<div>${escHtml(line.text)}</div>${trans ? `<div class="lyric-trans">${escHtml(trans)}</div>` : ''}`;
-    div.addEventListener('click', () => { audio.currentTime = line.time; });
+    const textEl = document.createElement('span');
+    textEl.className = 'lyric-text';
+    const spans = line.words.map(word => {
+      const span = document.createElement('span');
+      span.className = 'lw';
+      span.textContent = word.text;
+      textEl.appendChild(span);
+      return span;
+    });
+    div.appendChild(textEl);
+    const trans = transMap.get(i);
+    if (trans) {
+      const tr = document.createElement('span');
+      tr.className = 'lyric-trans';
+      tr.textContent = trans;
+      div.appendChild(tr);
+    }
+    div.addEventListener('click', () => {
+      audio.currentTime = line.time;
+      lyricView.userOffset = 0;
+      wrap.classList.remove('browsing');
+    });
     wrap.appendChild(div);
+    lyricView.els.push(div);
+    lyricView.wordEls.push(spans);
+    addGap(i);
   });
+  requestAnimationFrame(() => layoutLyrics(true));
 }
+
+// Wheel/trackpad browses the lyrics; after a pause the view eases back to the sung line.
+document.getElementById('lyrics-wrap')?.addEventListener('wheel', (e) => {
+  if (!lyricView.els.length) return;
+  e.preventDefault();
+  const wrap = e.currentTarget;
+  wrap.classList.add('browsing');
+  lyricView.userOffset += e.deltaY;
+  layoutLyrics(true);
+  clearTimeout(lyricView.browseTimer);
+  lyricView.browseTimer = setTimeout(() => {
+    wrap.classList.remove('browsing');
+    lyricView.userOffset = 0;
+    layoutLyrics();
+  }, 2800);
+}, { passive: false });
+window.addEventListener('resize', () => layoutLyrics(true));
 
 // ===================================================================
 // PLAYLIST RENDER
@@ -3720,7 +3854,7 @@ async function playIndex(idx, _skipCount = 0) {
     const [urlData, detail, lyricStr] = await Promise.all([
       getSongUrl(songId).catch(() => null),
       getSongDetail(songId).catch(() => null),
-      getLyric(songId).catch(() => ({ lrc: '', tlyric: '' })),
+      getLyric(songId).catch(() => ({ lrc: '', tlyric: '', yrc: '' })),
     ]);
 
     if (!urlData) {
@@ -3780,11 +3914,11 @@ async function playIndex(idx, _skipCount = 0) {
     }
 
     // Lyrics + translation
-    const _lrcLines = parseLRC(lyricStr.lrc);
-    const _tLines   = parseLRC(lyricStr.tlyric || '');
-    const _transMap = new Map(_tLines.map(l => [l.time, l.text]));
-    state.lyrics = _lrcLines;
-    renderLyrics(_lrcLines, _transMap);
+    const { lines: _lyricLines } = buildLyrics(lyricStr);
+    const _transMap = matchTranslations(_lyricLines, parseLRC(lyricStr.tlyric || ''));
+    state.lyrics = _lyricLines;
+    state.currentLyricIndex = -1;
+    renderLyrics(_lyricLines, _transMap);
 
     // Crossfade: fade out → switch → fade in
     initAudio();
