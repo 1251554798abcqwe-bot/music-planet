@@ -102,6 +102,14 @@ unit-tested in `test/audio-analysis.test.mjs`.
   accessible names for VoiceOver.
 
   ![Tuner, shortcuts and connection state](docs/media/ux-tuner-shortcuts-service.png)
+- **One coherent picture.** Every effect takes its colour from the cover or the
+  orb and fades with the music: the current cover, heavily blurred, washes the
+  scene as a faint ambient light (crossfading between songs, dimming when
+  paused); a barely-there film grain adds texture; the spectrum ring's bars
+  fade towards their tips in a blend of the orb and cover colours and fade
+  out when paused or quiet; sparks are fewer and gentler.
+
+  ![Spectrum ring before (left) and softened (right)](docs/media/ambient-softened.png)
 - **Adaptive quality.** Frame time is measured every second; below ~45 fps for
   3 s the bloom (then render) resolution steps down, and above ~57 fps for 12 s
   it steps back up.
