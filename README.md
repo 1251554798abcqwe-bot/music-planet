@@ -68,6 +68,12 @@ unit-tested in `test/audio-analysis.test.mjs`.
   colours.
 
   ![Song change: inhale, then bloom in new colours](docs/media/song-transition.png)
+- **Immersive mode** (`F`, the corner button, or double-click the planet;
+  `Esc` to leave). Panels slide away, the window goes full screen, the camera
+  eases into a slow wider orbit, and the sung line is shown large with its
+  translation and the next line. Moving the mouse brings the controls back.
+
+  ![Immersive mode](docs/media/immersive-mode.png)
 - **Frame-rate independent.** All smoothing and decay is scaled by frame time,
   so 60 Hz and 120 Hz displays look the same.
 
