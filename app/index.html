@@ -51,6 +51,49 @@
     display: none;
   }
 
+  /* === 动漫 MODE ===
+     The user's own picture sits where the orb would be. Edges are feathered
+     so it melts into the scene; a blurred copy of the same picture is its
+     glow, so the light always matches the art. Petals drift on a 2D canvas. */
+  #anime-stage { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+  #anime-stage.hidden { display: none; }
+  #anime-petals { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #anime-frame, #anime-glow {
+    position: absolute; left: 50%; top: 45%;
+    transform: translate(-50%, -50%);
+    will-change: transform, opacity;
+  }
+  #anime-glow {
+    width: 44vw; height: 52vh; border-radius: 50%;
+    background-size: cover; background-position: center;
+    filter: blur(48px) saturate(1.5);
+    opacity: 0.3;
+  }
+  #anime-frame img, #anime-frame video {
+    display: block; max-width: 40vw; max-height: 46vh; border-radius: 18px;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+                        linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+                linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
+    mask-composite: intersect;
+  }
+  #anime-frame img.hidden, #anime-frame video.hidden { display: none; }
+  #anime-empty {
+    position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%);
+    pointer-events: auto; cursor: pointer; text-align: center;
+    padding: 34px 40px; border-radius: 22px;
+    border: 1.5px dashed rgba(255,255,255,0.22);
+    background: rgba(10,4,20,0.38); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    color: rgba(255,255,255,0.78); font-size: 14px; line-height: 1.7;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  #anime-empty:hover, #anime-stage.dragging #anime-empty { border-color: var(--accent2, #b070ff); background: rgba(30,12,50,0.5); }
+  #anime-empty b { display: block; font-size: 17px; color: #fff; margin-bottom: 4px; }
+  #anime-empty small { color: rgba(255,255,255,0.45); font-size: 12px; }
+  #anime-empty.hidden { display: none; }
+  #anime-change.hidden { display: none; }
+
   /* === AMBIENT COVER LIGHT ===
      The current album cover, heavily blurred, washes the scene in its colours
      (screen blend, low opacity, kept off the centre so the planet stays clean).
@@ -1435,6 +1478,20 @@
 
 <canvas id="three-canvas"></canvas>
 <canvas id="liquid-canvas"></canvas>
+<div id="anime-stage" class="hidden">
+  <canvas id="anime-petals"></canvas>
+  <div id="anime-glow"></div>
+  <div id="anime-frame">
+    <img id="anime-img" class="hidden" alt="">
+    <video id="anime-video" class="hidden" muted loop playsinline></video>
+  </div>
+  <div id="anime-empty" class="hidden" role="button" tabindex="0">
+    <b>放一张你喜欢的动漫图</b>
+    点击选择，或直接把图片拖进窗口<br>
+    <small>支持图片、GIF、mp4 / webm 短视频 · 只保存在这台电脑上</small>
+  </div>
+</div>
+<input type="file" id="anime-file" accept="image/*,video/mp4,video/webm" hidden>
 <div id="ambient-art" aria-hidden="true"><div class="amb"></div><div class="amb"></div></div>
 <div id="bg-gradient"></div>
 <div id="film-grain" aria-hidden="true"></div>
@@ -1590,6 +1647,14 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3c0 5-8 8-8 12a8 8 0 0016 0c0-4-8-7-8-12z"/></svg>
     <span>流光</span>
   </button>
+  <button class="visual-option" data-visual="anime">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4c1.4 2.6 1.4 4.6 0 6.2C10.6 8.6 10.6 6.6 12 4z"/><path d="M19.6 9.5c-1.7 2.4-3.5 3.3-5.6 2.7 1-1.9 2.8-2.9 5.6-2.7z"/><path d="M4.4 9.5c2.8-.2 4.6.8 5.6 2.7-2.1.6-3.9-.3-5.6-2.7z"/><path d="M8 18.6c.4-2.9 1.7-4.4 3.8-4.6-.2 2.2-1.5 3.8-3.8 4.6z"/><path d="M16 18.6c-2.3-.8-3.6-2.4-3.8-4.6 2.1.2 3.4 1.7 3.8 4.6z"/></svg>
+    <span>动漫</span>
+  </button>
+  <button class="visual-option hidden" id="anime-change" title="换一张动漫图">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>
+    <span>换图</span>
+  </button>
 </div>
 
 <!-- VIZ TUNER PANEL (rows are built by buildTunerPanel()) -->
@@ -1684,6 +1749,7 @@ import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
 import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes } from './lyrics.js';
 import { extractPalette } from './palette.js';
+import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES } from './anime-stage.js';
 import { AudioFeatures, BeatDetector, TempoTracker, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
 
 // ===================================================================
@@ -3362,6 +3428,98 @@ function _animateLiquid() {
 }
 _animateLiquid();
 
+// ── 动漫 mode controller ──────────────────────────────────────────
+// Declared before animate() so the first frame can read it (no TDZ).
+const anime = {
+  active: false, url: null, kind: null,
+  stage: document.getElementById('anime-stage'),
+  frame: document.getElementById('anime-frame'),
+  glow: document.getElementById('anime-glow'),
+  img: document.getElementById('anime-img'),
+  video: document.getElementById('anime-video'),
+  empty: document.getElementById('anime-empty'),
+  input: document.getElementById('anime-file'),
+  changeBtn: document.getElementById('anime-change'),
+  petals: new PetalField(document.getElementById('anime-petals')),
+  orbParts: null,
+  pick() { this.input.value = ''; this.input.click(); },
+  show(blob, type) {
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = URL.createObjectURL(blob);
+    this.kind = /^video\//.test(type) ? 'video' : 'image';
+    const isVid = this.kind === 'video';
+    this.img.classList.toggle('hidden', isVid);
+    this.video.classList.toggle('hidden', !isVid);
+    if (isVid) { this.img.removeAttribute('src'); this.video.src = this.url; this.video.play().catch(() => {}); }
+    else { this.video.pause(); this.video.removeAttribute('src'); this.img.src = this.url; }
+    // The glow is the picture itself, blurred; videos glow in the accent colour.
+    this.glow.style.backgroundImage = isVid ? 'radial-gradient(circle, var(--accent2, #b070ff), transparent 70%)' : `url("${this.url}")`;
+    this.empty.classList.add('hidden');
+  },
+  async use(file) {
+    if (!isSupportedMedia(file)) { showToast('请选择图片、GIF 或 mp4 / webm 视频'); return; }
+    if (file.size > MAX_MEDIA_BYTES) { showToast('文件太大了（最多 200 MB）'); return; }
+    this.show(file, file.type);
+    try { await saveAnimeMedia(file); } catch (e) { showToast('图片这次没能保存，下次打开需要重新选'); }
+  },
+  async restore() {
+    try { const rec = await loadAnimeMedia(); if (rec?.blob && !this.url) this.show(rec.blob, rec.type); } catch (_) {}
+    if (this.active && !this.url) this.empty.classList.remove('hidden');
+  },
+};
+anime.input.addEventListener('change', () => { const f = anime.input.files?.[0]; if (f) anime.use(f); });
+anime.empty.addEventListener('click', () => anime.pick());
+anime.empty.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); anime.pick(); } });
+anime.changeBtn.addEventListener('click', () => { document.getElementById('visual-panel')?.classList.add('hidden'); anime.pick(); });
+// Drag a picture anywhere onto the window: switches to 动漫 and uses it.
+window.addEventListener('dragover', e => {
+  if (![...(e.dataTransfer?.items || [])].some(i => i.kind === 'file')) return;
+  e.preventDefault(); anime.stage.classList.add('dragging');
+});
+window.addEventListener('dragleave', e => { if (!e.relatedTarget) anime.stage.classList.remove('dragging'); });
+window.addEventListener('drop', e => {
+  if (!e.dataTransfer?.files?.length) return;
+  e.preventDefault();   // never let a dropped file navigate the window away
+  anime.stage.classList.remove('dragging');
+  const f = [...e.dataTransfer.files].find(isSupportedMedia);
+  if (!f) { showToast('拖进来的不是图片或视频'); return; }
+  if (state.visualMode !== 'anime') { applyVisualMode('anime'); savePrefs(); }
+  anime.use(f);
+});
+anime.restore();
+
+function setAnimeActive(on) {
+  anime.active = on;
+  anime.stage.classList.toggle('hidden', !on);
+  anime.changeBtn.classList.toggle('hidden', !on);
+  anime.empty.classList.toggle('hidden', !on || !!anime.url);
+  if (!on) { anime.video.pause(); anime.petals.clear(); }
+  // The orb steps aside while the picture is shown (background stays).
+  for (const o of [sphere, glowSphere1, glowSphere2, coreSphere]) o.visible = !on;
+}
+
+const _animeProj = new THREE.Vector3();
+function updateAnime(delta, time, m) {
+  if (!anime.active) return;
+  // Centre on where the orb would be, so the picture rides the same gentle camera drift.
+  _animeProj.copy(sphere.position).project(camera);
+  const cx = (_animeProj.x + 1) * 50, cy = (1 - _animeProj.y) * 50;
+  const mv = animeMotion(m);
+  const t = `translate(-50%, calc(-50% + ${mv.bob.toFixed(1)}px)) scale(${mv.scale.toFixed(4)})`;
+  anime.frame.style.left = anime.glow.style.left = cx.toFixed(2) + '%';
+  anime.frame.style.top = anime.glow.style.top = cy.toFixed(2) + '%';
+  anime.frame.style.transform = t;
+  anime.frame.style.filter = `brightness(${mv.bright.toFixed(3)})`;
+  anime.glow.style.transform = `translate(-50%, calc(-50% + ${mv.bob.toFixed(1)}px)) scale(${(mv.scale * 1.12).toFixed(4)})`;
+  anime.glow.style.opacity = (mv.glow * (anime.url ? 0.85 : 0)).toFixed(3);
+  // A video loop plays only while the music does.
+  if (anime.kind === 'video') {
+    if (audio.paused && !anime.video.paused) anime.video.pause();
+    else if (!audio.paused && anime.video.paused) anime.video.play().catch(() => {});
+  }
+  if (!document.hidden) anime.petals.update(delta, Math.min(1.5, m.energy * 0.8 + m.ring * 4), 'rgba(255,184,212,0)');
+}
+
 // Read-only motion probe for the lab / CDP checks (no effect on rendering).
 const _dbg = { scale: 1, swell: 0, bass: 0, kicks: 0 };
 window.__nebulaDebug = {
@@ -3810,6 +3968,10 @@ function animate() {
   const _targetFov = 45.0;
   camera.fov += (_targetFov - camera.fov) * 0.12;
   camera.updateProjectionMatrix();
+
+  updateAnime(delta, time, { ring, bassPulse: _bassPulse, breathe: _breathe, time,
+    beatFlash, snare: snareHit * VIZ.groove, hat: hatHit * VIZ.groove, grid: gridPulse * VIZ.groove, energy: _sAudio });
+  if (anime.active) specRing.visible = false;
 
   if (state.visualMode !== 'liquidAura') {
     // Glow swells with the bass and flares on each kick; 辉光强度 = 0 turns bloom off.
@@ -4763,6 +4925,7 @@ const VISUAL_MODE_LABELS = {
   wave:       '3D 粒子波',
   bars:       '频谱柱阵',
   liquidAura: '流光灵韵',
+  anime:      '动漫',
 };
 
 function applyVisualMode(mode, silent = false) {
@@ -4786,6 +4949,7 @@ function applyVisualMode(mode, silent = false) {
   if (liquidCanvas) liquidCanvas.style.display = isLiquid ? 'block' : 'none';
   // Reset liquid frame timer so first frame has zero dt
   if (isLiquid) _laLastFrameTime = 0;
+  setAnimeActive(mode === 'anime');
   if (!silent) showToast(`视觉模式：${VISUAL_MODE_LABELS[mode]}`);
 }
 
@@ -4901,9 +5065,10 @@ document.addEventListener('click', (e) => {
   btn?.classList.remove('active');
 });
 
-document.querySelectorAll('.visual-option').forEach(btn => {
+document.querySelectorAll('.visual-option[data-visual]').forEach(btn => {
   btn.addEventListener('click', () => {
     applyVisualMode(btn.dataset.visual);
+    if (btn.dataset.visual === 'anime' && !anime.url) anime.pick();
     document.getElementById('visual-panel')?.classList.add('hidden');
     savePrefs();
   });
