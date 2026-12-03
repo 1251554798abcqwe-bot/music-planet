@@ -898,24 +898,6 @@
     --bg-panel: rgba(0,7,3,0.44); --border: rgba(255,255,255,0.07);
   }
 
-  /* Theme dots */
-  .theme-dots { display:flex; gap:5px; align-items:center; margin-right:4px; }
-  .theme-dot {
-    width:11px; height:11px; border-radius:50%; cursor:pointer;
-    border: 1.5px solid transparent;
-    transition: transform 0.18s, box-shadow 0.18s, border-color 0.18s;
-    flex-shrink:0;
-  }
-  .theme-dot[data-theme="mix"] {
-    background: conic-gradient(#ff5012, #ff2080, #8030ff, #1870ff, #00c8a0, #00c855, #ffcc00, #ff5012);
-  }
-  .theme-dot:hover { transform: scale(1.3); }
-  .theme-dot.active {
-    border-color: rgba(255,255,255,0.75);
-    box-shadow: 0 0 7px rgba(255,255,255,0.3);
-    transform: scale(1.15);
-  }
-
   /* === SLEEP TIMER & QUEUE === */
   #btn-sleep, #btn-queue {
     width: 28px; height: 28px; opacity: 0.50;
@@ -1220,7 +1202,6 @@
       gap: 6px;
     }
 
-    .theme-dots,
     .volume-wrap,
     #btn-sleep { display: none; }
   }
@@ -1570,22 +1551,12 @@
     </div>
   </div>
 
-  <!-- Right: theme + volume + like -->
+  <!-- Right: volume + like (colour follows the album cover; theme dots removed by request) -->
   <div class="bar-right">
     <button class="ctrl-btn" id="btn-sleep" title="睡眠定时">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
       <span id="sleep-indicator"></span>
     </button>
-    <div class="theme-dots">
-      <div class="theme-dot" data-theme="orange"  style="background:#ff5012" title="橙焰"></div>
-      <div class="theme-dot" data-theme="crimson" style="background:#ff1a3f" title="绯红"></div>
-      <div class="theme-dot" data-theme="rose"    style="background:#ff2080" title="玫瑰"></div>
-      <div class="theme-dot active" data-theme="violet"  style="background:#7A2CFF" title="紫罗兰"></div>
-      <div class="theme-dot" data-theme="blue"    style="background:#1870ff" title="钴蓝"></div>
-      <div class="theme-dot" data-theme="teal"    style="background:#00c8a0" title="青碧"></div>
-      <div class="theme-dot" data-theme="green"   style="background:#00c855" title="翡翠"></div>
-      <div class="theme-dot" data-theme="mix"    title="彩虹流光"></div>
-    </div>
     <button class="ctrl-btn" id="btn-tuner" title="节奏调节器">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="7" cy="18" r="2.2" fill="currentColor" stroke="none"/></svg>
     </button>
@@ -1829,6 +1800,7 @@ const vertexShader = `
   uniform float uHigh;
   uniform float uBeatFlash;
   uniform float uSpikeMul;
+  uniform float uKick;
 
   varying vec3 vNormal;
   varying vec3 vPosition;
@@ -1911,7 +1883,9 @@ const vertexShader = `
                     + sin(position.y * 1.8 + uTime * windSpeed * 0.72) * 0.005;
     float idleBreath = sin(uTime * 0.35 + position.x * 0.9) * 0.016 + sin(uTime * 0.61 + position.z * 1.1 + 1.7) * 0.012;
     // Surface relief follows the smoothed bass only (no per-beat punch).
-    float spikeAmp = uBass * 0.06 * uSpikeMul;
+    // Relief follows smoothed bass, and swells with the same kick envelope that
+    // scales the orb — one motion, seen in size and surface together.
+    float spikeAmp = (uBass * 0.06 + uKick * 0.40) * uSpikeMul;
     float displacement = noise * (0.030 + spikeAmp)
                        + windDrift + idleBreath;
 
@@ -2176,6 +2150,7 @@ const sphereMat = new THREE.ShaderMaterial({
     uBeatFlash:  { value: 0 },
     uFlux:       { value: 0 },
     uSpikeMul:   { value: 1 },
+    uKick:       { value: 0 },
   },
   wireframe: true,
   transparent: true,
@@ -3144,7 +3119,7 @@ function saveViz() {
 }
 
 // Smooth sphere audio — slower response than raw levels (prevents spiky jumps)
-let _sBass = 0, _sMid = 0, _sHigh = 0, _sAudio = 0;
+let _sBass = 0, _sMid = 0, _sHigh = 0, _sAudio = 0, _bassAvg = 0, _bassFast = 0, _bassSlow = 0;
 
 // Integrated breathing phases — rate speeds up with audio so there are no phase discontinuities
 let _breathePhase  = 0;
@@ -3387,6 +3362,13 @@ function _animateLiquid() {
 }
 _animateLiquid();
 
+// Read-only motion probe for the lab / CDP checks (no effect on rendering).
+const _dbg = { scale: 1, swell: 0, bass: 0, kicks: 0 };
+window.__nebulaDebug = {
+  get scale() { return _dbg.scale; }, get swell() { return _dbg.swell; },
+  get bass() { return _dbg.bass; }, get kicks() { return _dbg.kicks; },
+  get bpm() { return tempo.bpm; },
+};
 function animate() {
   requestAnimationFrame(animate);
 
@@ -3418,11 +3400,13 @@ function animate() {
     // (no orbit jolt — rings stay steady)
     // Kick swell: size scales with hit strength, length with the measured tempo
     if (beatStrength > 0.75) burstSparks(beatStrength, sphere.scale.x);
-    kickSwell.strike(Math.min((0.04 + beatStrength * 0.045) * VIZ.ring, 0.20), beatDetector.interval);
+    // Measured on real songs (Dec 2026): the old swell was ~5% per beat and read
+    // as a still ball. This one is ~10% per beat, still under the 1.12 cap.
+    kickSwell.strike(Math.min((0.11 + beatStrength * 0.08) * VIZ.ring, 0.24), beatDetector.interval * 1.5);
     pendingShockwave2 = 0;
   }
   if (pendingShockwave2 > 0) pendingShockwave2 = 0;
-  if (onBeat) tempo.onset(time);
+  if (onBeat) { tempo.onset(time); _dbg.kicks++; }
   // Snare / clap: only when this frame wasn't a kick (a kick's click also
   // reaches the snare band).
   const g = VIZ.groove;
@@ -3470,24 +3454,42 @@ function animate() {
   _breathePhase  += delta * 0.72;
   _breathe2Phase += delta * 1.37;
   // Amplitude grows slightly with audio energy — sphere breathes deeper during music
-  const _bAmp = 0.04;
+  const _bAmp = 0.025 + _sAudio * 0.02;   // slightly deeper breaths when the music is louder
   const _breathe = Math.sin(_breathePhase) * _bAmp + Math.sin(_breathe2Phase) * (_bAmp * 0.51);
-  // Calm-motion rule: the orb only (1) turns slowly at a constant speed,
+  // Calm-motion rule: the orb only (1) turns steadily (a little further on each kick),
   // (2) breathes gently, and (3) swells once on each kick. Snares, hats,
   // mids, highs and the beat grid change light, never shape or position.
-  sphere.rotation.y += delta * 0.10;
-  sphere.rotation.x += delta * 0.03;
+  // Presence fix (user: "球的整体不动了"): the orb rolls forward a little on
+  // every kick — same direction every time, so it reads as one steady,
+  // rhythmic motion rather than a jolt.
+  const ring = kickSwell.update(delta);
+  sphere.rotation.y += delta * (0.10 + ring * 2.2);
+  sphere.rotation.x += delta * (0.03 + ring * 0.6);
   // Radius follows the EQ band levels 1:1 — same variables the mini bars
   // render, so bar big = swing big, bar small = swing small. Uniform scale
   // on all axes keeps the silhouette a perfect circle.
-  const bandRadial = _sBass * 0.035 * VIZ.radius;   // smoothed bass only
-  // Beat-locked swell layered on top — the kick "strike"
-  const ring = kickSwell.update(delta);
+  _bassAvg += (_sBass - _bassAvg) * (1 - Math.exp(-delta / 4.0));
+  // Bass shapes size in two ways, both following the same low end the kick
+  // swell does: (a) where it sits against the last ~4 s, so a drop or chorus
+  // opens the orb up; (b) a fast bass-note pulse, so the orb keeps moving with
+  // the bass line even between detected kicks.
+  _bassFast += (bassLevel - _bassFast) * (1 - Math.exp(-delta / (bassLevel > _bassFast ? 0.03 : 0.14)));
+  _bassSlow += (bassLevel - _bassSlow) * (1 - Math.exp(-delta / 1.2));
+  const _bassPulse = Math.max(0, Math.min(0.08, (_bassFast - _bassSlow) * 0.35));
+  const bandRadial = (Math.max(-0.03, Math.min(0.04, (_sBass - _bassAvg) * 0.15)) + _bassPulse * 0.6) * VIZ.radius;
+  // Beat-locked swell layered on top — the kick "strike" (ring, updated above)
   // Song change: a quick inhale (0-0.55 s) before the new song blooms in.
   const _sinceTrans = time - _songTransAt;
   const _inhale = _sinceTrans >= 0 && _sinceTrans < 0.55 ? Math.sin(Math.PI * _sinceTrans / 0.55) * 0.07 : 0;
-  const sScale = Math.max(0.86, Math.min(1.0 + _breathe * 0.45 + bandRadial + ring - _inhale, 1.12));
+  // Soft ceiling above 1.08 that approaches the 1.12 cap smoothly, so loud
+  // kicks are never flattened against it.
+  // While music plays the orb rests a little smaller (0.96), so each kick has
+  // room to swell visibly before the cap; silent = 1.0 as before.
+  const _rest = -0.04 * Math.min(1, _sAudio * 3);
+  const _grow = _rest + _breathe * 0.45 + bandRadial + ring - _inhale;
+  const sScale = Math.max(0.86, _grow > 0.08 ? 1.08 + 0.04 * Math.tanh((_grow - 0.08) / 0.04) : 1.0 + _grow);
   sphere.scale.set(sScale, sScale, sScale);
+  _dbg.scale = sScale; _dbg.swell = ring; _dbg.bass = _sBass;
   updateSpectrumRing(spectrumLevels, sScale, delta);
   updateAmbient();
   updateSparks(delta);
@@ -3518,6 +3520,7 @@ function animate() {
   sphereMat.uniforms.uBeatFlash.value  = beatFlash;
   sphereMat.uniforms.uFlux.value       = fluxLevel * 0.95;
   sphereMat.uniforms.uSpikeMul.value   = VIZ.spike;
+  sphereMat.uniforms.uKick.value       = kickSwell.value;
 
   // Mix theme — hue cycles through full spectrum, speed follows audio energy
   if (state.theme === 'mix') {
@@ -4739,9 +4742,6 @@ function applyTheme(name) {
   html.style.removeProperty('--accent');
   html.style.removeProperty('--accent2');
   if (name !== 'orange') html.setAttribute('data-theme', name);
-  document.querySelectorAll('.theme-dot').forEach(d => {
-    d.classList.toggle('active', d.dataset.theme === name);
-  });
   if (name !== 'mix') {
     const sphereColors = THEME_SPHERE[name] ?? THEME_SPHERE.violet;
     _tColor1.setHex(sphereColors.c1);
@@ -4754,12 +4754,9 @@ function applyTheme(name) {
   }
 }
 
-document.querySelectorAll('.theme-dot').forEach(dot => {
-  dot.addEventListener('click', () => {
-    applyTheme(dot.dataset.theme);
-    savePrefs();
-  });
-});
+// Theme dots were removed (user: "点不了 / 放在这里不适合"): the album cover
+// already recolours everything per song, so a manual picker only fought it.
+// applyTheme('violet') stays as the neutral base before any cover loads.
 
 const VISUAL_MODE_LABELS = {
   planet:     '干净星球',
@@ -4977,7 +4974,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
 (function restoreState() {
   const prefs = JSON.parse(localStorage.getItem('mp_prefs') || 'null');
   if (prefs) {
-    if (prefs.theme) applyTheme(prefs.theme === 'orange' ? 'violet' : prefs.theme);
+    applyTheme('violet');   // colour follows the album cover; old saved themes ignored
     if (prefs.visualMode) applyVisualMode(prefs.visualMode, true);
     if (typeof prefs.volume === 'number') {
       state.volume = prefs.volume;

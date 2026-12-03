@@ -101,11 +101,23 @@ unit-tested in `test/audio-analysis.test.mjs`.
   accessible names for VoiceOver.
 
   ![Tuner, shortcuts and connection state](docs/media/ux-tuner-shortcuts-service.png)
-- **Calm motion.** One rule: only the kick moves the orb. It turns slowly at
-  a constant speed, breathes gently and swells once on each kick; the rings,
-  comets and halo swell with it. Snares, hats, mids, highs and the beat grid
-  change light (glow, ring flash) but never shape or position, and the camera
-  only drifts slowly. Top: before (11 motion sources); bottom: after.
+- **Calm motion.** One rule: only the kick and bass move the orb. It turns
+  steadily (rolling a little further on each kick, always the same way),
+  breathes gently and swells once on each kick, with its surface relief
+  swelling at the same moment; the rings, comets and halo swell with it.
+  Snares, hats, mids, highs and the beat grid change light (glow, ring flash)
+  but never shape or position, and the camera only drifts slowly. Top: before
+  (11 motion sources); bottom: after.
+- **Visible pulse.** Measured on five real songs at 60 fps, the first calm
+  version only changed the orb's size by about 5% per beat, which read as a
+  still ball. The orb now rests at 0.96 while music plays and swells about
+  10% per beat (soft ceiling under the 1.12 cap), and a fast bass-note pulse
+  keeps it moving with the bass line between kicks.
+
+  ![Orb size over 5 s of a real song: before vs after](docs/media/motion-presence.png)
+- **Colour follows the cover.** The bottom-bar colour dots were removed: each
+  song's cover already sets the orb, rings and accent colours, so a manual
+  picker only fought it.
 
   ![Calm motion: before (top) and after (bottom)](docs/media/calm-motion.png)
 - **One coherent picture.** Every effect takes its colour from the cover or the
