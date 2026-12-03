@@ -96,6 +96,15 @@ npm install
 npm start
 ```
 
+## Install on your own Mac
+
+```bash
+npm run install:mac
+```
+
+Builds Nebula and copies it to `~/Applications/Nebula.app` (a previous copy is
+kept alongside, renamed with a date). Open it from Launchpad or Spotlight.
+
 ## Build a distributable
 
 ```bash
