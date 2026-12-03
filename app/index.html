@@ -1534,7 +1534,7 @@
 <!-- VIZ TUNER PANEL (rows are built by buildTunerPanel()) -->
 <div id="tuner-panel" class="hidden">
   <div class="tuner-title">
-    <span>节奏调节器</span>
+    <span>节奏调节器 <em id="tuner-bpm" style="font-style:normal;opacity:.55;font-weight:500"></em></span>
     <button id="tuner-reset">恢复默认</button>
   </div>
 </div>
@@ -1602,7 +1602,7 @@ import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
 import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes } from './lyrics.js';
 import { extractPalette } from './palette.js';
-import { AudioFeatures, BeatDetector, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
+import { AudioFeatures, BeatDetector, TempoTracker, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
 
 // ===================================================================
 // SCENE SETUP
@@ -1633,7 +1633,15 @@ camera.lookAt(0, 0.0, -1.5);
 // re-encodes everything as linear → sRGB) would lift the dark sky. Instead a
 // half-resolution copy of the scene feeds UnrealBloomPass, and only the glow
 // is added on top. Strength rides the bass and beat in animate().
-const BLOOM_SCALE = 0.5;
+// Adaptive quality (see adaptQuality): level 0 = full, 1 = lighter bloom,
+// 2 = lighter bloom + lower render resolution. Driven by measured frame time.
+const QUALITY_LEVELS = [
+  { bloomScale: 0.5,  maxPixelRatio: 1.4 },
+  { bloomScale: 0.35, maxPixelRatio: 1.4 },
+  { bloomScale: 0.3,  maxPixelRatio: 1.0 },
+];
+let qualityLevel = 0;
+const quality = { frames: 0, time: 0, slowFor: 0, fastFor: 0 };
 const bloomTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
 const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.5, 0.32);
 const bloomOverlay = new FullScreenQuad(new THREE.ShaderMaterial({
@@ -1643,7 +1651,8 @@ const bloomOverlay = new FullScreenQuad(new THREE.ShaderMaterial({
   blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true,
 }));
 function sizeBloom() {
-  const pr = Math.min(window.devicePixelRatio, 1.4) * BLOOM_SCALE;
+  const q = QUALITY_LEVELS[qualityLevel];
+  const pr = Math.min(window.devicePixelRatio, q.maxPixelRatio) * q.bloomScale;
   const w = Math.max(1, Math.round(window.innerWidth * pr));
   const h = Math.max(1, Math.round(window.innerHeight * pr));
   bloomTarget.setSize(w, h);
@@ -1670,10 +1679,33 @@ function renderWithBloom() {
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.4));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY_LEVELS[qualityLevel].maxPixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
   sizeBloom();
 });
+
+// Measures real frame time once a second. Below ~45 fps for 3 s steps quality
+// down one level; above ~57 fps for 12 s steps back up. Keeps motion smooth on
+// slower Macs (and on battery) without the user touching a setting.
+function adaptQuality(dt) {
+  quality.frames++; quality.time += dt;
+  if (quality.time < 1) return;
+  const fps = quality.frames / quality.time;
+  quality.frames = 0; quality.time = 0;
+  quality.slowFor = fps < 45 ? quality.slowFor + 1 : 0;
+  quality.fastFor = fps > 57 ? quality.fastFor + 1 : 0;
+  let next = qualityLevel;
+  if (quality.slowFor >= 3 && qualityLevel < QUALITY_LEVELS.length - 1) next++;
+  else if (quality.fastFor >= 12 && qualityLevel > 0) next--;
+  if (next !== qualityLevel) {
+    qualityLevel = next;
+    quality.slowFor = quality.fastFor = 0;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY_LEVELS[qualityLevel].maxPixelRatio));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    sizeBloom();
+    console.info(`[viz] quality level ${qualityLevel} (${fps.toFixed(0)} fps)`);
+  }
+}
 
 // ===================================================================
 // SHADERS
@@ -2687,6 +2719,7 @@ function updateSpectrumRing(levels, orbScale) {
   if (!specRing.visible) return;
   specRing.position.copy(sphere.position);
   specRing.quaternion.copy(camera.quaternion);
+  specRing.rotateZ(_ringStep);
   const r0 = 1.12 * orbScale;
   for (let k = 0; k < SPEC_BANDS * 2; k++) {
     const band = k < SPEC_BANDS ? k : SPEC_BANDS * 2 - 1 - k;            // mirror
@@ -2696,14 +2729,14 @@ function updateSpectrumRing(levels, orbScale) {
     const len = 0.015 + v * 0.42 * amount;
     _specQ.setFromAxisAngle(_specAxis, angle - Math.PI / 2);
     _specP.set(Math.cos(angle) * r0, Math.sin(angle) * r0, 0);
-    _specS.set(0.011, len, 1);
+    _specS.set(0.011 * (1 + snareHit * 0.9), len * (1 + snareHit * 0.35), 1);
     _specM.compose(_specP, _specQ, _specS);
     specRing.setMatrixAt(k, _specM);
   }
   specRing.instanceMatrix.needsUpdate = true;
   _specColor.copy(_envCurrent).offsetHSL(0, 0, 0.18);
   specRing.material.color.copy(_specColor);
-  specRing.material.opacity = 0.55 + _sAudio * 0.4;
+  specRing.material.opacity = Math.min(1, 0.55 + _sAudio * 0.4 + snareHit * 0.45 + gridPulse * 0.2);
 }
 
 const MAX_SPARKS = 360;
@@ -2837,6 +2870,7 @@ let fluxLevel = 0, brightnessLevel = 0;
 // Kick-band spectral flux (40-150 Hz) — the beat-detection signal.
 let bassFluxLevel = 0;
 let spectrumLevels = null;   // 48 log-spaced bands (delayed with the rest)
+let snareFluxLevel = 0, hatFluxLevel = 0;
 
 // Analyses this frame, then publishes the features from `delay` seconds ago so
 // the visuals move when the sound reaches the listener, not when it is decoded.
@@ -2858,6 +2892,8 @@ function updateAudio(dt) {
   audioLevel      = f.overall;
   bassFluxLevel   = f.kickFlux;
   spectrumLevels  = f.spectrum;
+  snareFluxLevel  = f.snareFlux;
+  hatFluxLevel    = f.hatFlux;
 }
 
 // ===================================================================
@@ -2879,6 +2915,20 @@ const _glowTarget = new THREE.Color(); // scratch for per-frame blended glow tar
 // Beat detection state
 const beatDetector = new BeatDetector();
 const kickSwell = new KickSwell();
+// Rhythm engine: snare (back-beat) and hat (subdivision) onsets plus a beat
+// clock (tempo + phase) so visuals can move on the beat grid.
+const snareDetector = new BeatDetector({ ratio: 1.4, floor: 0.04 });
+const hatDetector = new BeatDetector({ ratio: 1.3, floor: 0.03, minGap: 0.07 });
+const tempo = new TempoTracker();
+let snareHit = 0;        // 0..1, decays — snare/clap accent
+let hatHit = 0;          // 0..1, decays fast — hi-hat shimmer
+let _twistDir = 1;       // alternates each snare
+let _twistVel = 0;       // extra orb spin from snares (rad/s)
+let _gridBeat = -1;      // last beat index of the tempo grid
+let _ringStep = 0, _ringStepTarget = 0;   // spectrum ring metronome swing (rad)
+let _orbitStep = 0, _orbitStepTarget = 0; // orbit ring notch rotation
+let gridPulse = 0;       // 0..1 glow on each grid beat, scaled by tempo confidence
+let _bpmFrame = 0;
 let beatFlash   = 0;
 let spherePulse = 0;
 let pendingShockwave2 = 0;
@@ -2897,6 +2947,7 @@ const VIZ_DEFAULTS = {
   beat:      1,    // 打击强度 — flash/pulse/shake per hit
   ring:      1,    // 鼓点膨胀 — radius swell on each kick
   syncMs:    0,
+  groove:    1,    // 节奏联动 — snare/hat accents and beat-grid motion (0 = off)
   spectrum:  1,    // 频谱光环 — ring of frequency bars around the orb (0 = off)
   sparks:    1,    // 鼓点火花 — spark burst on strong kicks (0 = off)
   glow:      1,    // 辉光强度 — real bloom strength (0 = off, for slower Macs)    // 同步微调 — extra visual delay in ms (+ = later), on top of measured output latency
@@ -3168,6 +3219,7 @@ function animate() {
   const delta = Math.min(clock.getDelta(), 0.05);
   time += delta;
 
+  adaptQuality(delta);
   updateAudio(delta);
   tickLyrics();
 
@@ -3193,6 +3245,43 @@ function animate() {
     pendingShockwave2 = 0;
   }
   if (pendingShockwave2 > 0) pendingShockwave2 = 0;
+  if (onBeat) tempo.onset(time);
+  // Snare / clap: only when this frame wasn't a kick (a kick's click also
+  // reaches the snare band).
+  const g = VIZ.groove;
+  const snare = !onBeat && snareDetector.update(snareFluxLevel, time, delta, VIZ.sens);
+  if (snare.onBeat && g > 0) {
+    snareHit = Math.min(1, 0.55 + snare.strength * 0.3);
+    _twistDir = -_twistDir;
+    _twistVel += _twistDir * (0.9 + snare.strength * 0.6) * g;
+  }
+  const hat = hatDetector.update(hatFluxLevel, time, delta, VIZ.sens);
+  if (hat.onBeat && g > 0) hatHit = Math.min(1, 0.5 + hat.strength * 0.35);
+  // Beat grid: one notch per beat for the spectrum ring and orbit rings, plus a
+  // soft glow pulse — continues through quiet bars while tempo confidence holds.
+  const conf = tempo.confidence(time);
+  const gb = tempo.beatIndex(time);
+  if (gb !== _gridBeat) {
+    if (_gridBeat >= 0 && conf > 0.35 && g > 0 && !audio.paused) {
+      // Metronome swing: the ring ticks left/right on alternate beats, so it
+      // reads as keeping time while bass stays at the bottom.
+      _ringStepTarget = (gb % 2 === 0 ? 1 : -1) * (Math.PI * 2) / 44;
+      _orbitStepTarget -= (Math.PI * 2) / 48;
+      gridPulse = conf;
+    }
+    _gridBeat = gb;
+  }
+  const _bpmEl = document.getElementById('tuner-bpm');
+  if (_bpmEl && (++_bpmFrame % 30 === 0)) _bpmEl.textContent = conf > 0.5 ? `· ${Math.round(tempo.bpm)} BPM` : '';
+  // Eased notch motion (snappy but smooth, ~90 ms)
+  const _stepK = 1 - Math.exp(-delta / 0.09);
+  _ringStep += (_ringStepTarget - _ringStep) * _stepK;
+  _orbitStep += (_orbitStepTarget - _orbitStep) * _stepK;
+  _twistVel *= Math.exp(-delta / 0.22);
+  snareHit *= Math.exp(-delta / 0.14);
+  hatHit *= Math.exp(-delta / 0.06);
+  gridPulse *= Math.exp(-delta / 0.16);
+
   // Decays are frame-rate independent (tuned at 60 fps).
   beatFlash     *= frameDecay(0.88, delta);
   spherePulse   *= frameDecay(0.90, delta);
@@ -3206,7 +3295,7 @@ function animate() {
   // Amplitude grows slightly with audio energy — sphere breathes deeper during music
   const _bAmp = 0.055 + _sAudio * 0.022;
   const _breathe = Math.sin(_breathePhase) * _bAmp + Math.sin(_breathe2Phase) * (_bAmp * 0.51);
-  sphere.rotation.y += 0.0015 + midLevel * 0.008 + spherePulse * 0.010;
+  sphere.rotation.y += 0.0015 + midLevel * 0.008 + spherePulse * 0.010 + _twistVel * delta;
   sphere.rotation.x += 0.0005 + midLevel * 0.003 + spherePulse * 0.004;
   sphere.rotation.z += Math.sin(time * 0.9) * 0.0002 + highLevel * 0.002;
   // Radius follows the EQ band levels 1:1 — same variables the mini bars
@@ -3245,7 +3334,7 @@ function animate() {
   // the music (mesh proportions are untouched — sScale cap stays as-is).
   sphereMat.uniforms.uBass.value       = Math.min(_sBass * 1.30, 1.0);
   sphereMat.uniforms.uMid.value        = Math.min(_sMid  * 1.25, 1.0);
-  sphereMat.uniforms.uHigh.value       = Math.min(_sHigh * 1.30, 1.0);
+  sphereMat.uniforms.uHigh.value       = Math.min(_sHigh * 1.30 + hatHit * 0.35 * VIZ.groove, 1.0);
   sphereMat.uniforms.uBeatFlash.value  = beatFlash;
   sphereMat.uniforms.uFlux.value       = fluxLevel * 0.95;
   sphereMat.uniforms.uSpikeMul.value   = VIZ.spike;
@@ -3320,6 +3409,8 @@ function animate() {
   _orbitSpinBoost *= 0.88;
   orbitGroup.rotation.y += 0.0012 + midLevel * 0.0035 + _sBass * 0.0020 + _orbitSpinBoost * 0.008;
   orbitGroup.rotation.z -= 0.00045 + highLevel * 0.0012 + _sBass * 0.0008;
+  orbitGroup.rotation.z += (_orbitStep - (orbitGroup.userData.appliedStep || 0));
+  orbitGroup.userData.appliedStep = _orbitStep;
   // Bass makes the orbit group tilt on X — rings lean and rock with low-end hits
   orbitGroup.rotation.x += (_sBass * 0.12 - orbitGroup.rotation.x) * Math.min(delta * 2.5, 0.12);
   orbitGroup.scale.setScalar(1.0 + _sBass * 0.050 + spherePulse * 0.055 + ring * 0.35 * VIZ.scene);
@@ -3544,7 +3635,8 @@ function animate() {
     if (bloomPass.enabled) {
       const _st = time - _songTransAt;
       const _flare = _st > 0.35 && _st < 3 ? Math.exp(-(_st - 0.35) / 0.6) * 1.1 : 0;
-      bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0 + _flare) * VIZ.glow;
+      bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0 + _flare
+        + (snareHit * 0.35 + gridPulse * 0.18) * VIZ.groove) * VIZ.glow;
       renderWithBloom();
     } else {
       renderer.render(scene, camera);
@@ -4482,6 +4574,7 @@ const TUNER_ROWS = [
   { key: 'beat',      label: '打击强度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'ring',      label: '鼓点膨胀', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'syncMs',    label: '同步微调', min: -150, max: 300, step: 10, fmt: v => (v > 0 ? '+' : '') + v + 'ms' },
+  { key: 'groove',    label: '节奏联动', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'spectrum',  label: '频谱光环', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'sparks',    label: '鼓点火花', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'glow',      label: '辉光强度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
