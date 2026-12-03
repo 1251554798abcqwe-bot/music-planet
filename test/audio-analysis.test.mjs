@@ -1,0 +1,129 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  AudioFeatures, BeatDetector, DelayLine, KickSwell,
+  bandBins, frameCoef, frameDecay, playbackDelay,
+} from '../app/audio-analysis.js';
+
+const SR = 48000, FFT = 2048, BINS = FFT / 2, BIN_HZ = SR / FFT;
+const binOf = hz => Math.round(hz / BIN_HZ);
+
+test('bands are placed by frequency, not by bin percentage', () => {
+  const [s, e] = bandBins(SR, FFT, 20, 250);
+  assert.equal(s, 0);
+  assert.ok(e * BIN_HZ >= 250 && (e - 1) * BIN_HZ < 250 + BIN_HZ);
+  // The old "first 6% of bins" bass band reached ~1.4 kHz at 48 kHz.
+  assert.ok(Math.floor(BINS * 0.06) * BIN_HZ > 1400);
+  const [ks, ke] = bandBins(SR, FFT, 40, 150);
+  assert.ok(ks * BIN_HZ <= 40 && ke * BIN_HZ >= 150 && ke - ks <= 8);
+});
+
+test('bandBins always returns at least one bin and stays in range', () => {
+  assert.deepEqual(bandBins(SR, FFT, 30000, 40000), [BINS - 1, BINS]);
+  const [s, e] = bandBins(8000, 32, 10, 12);
+  assert.ok(e > s && e <= 16);
+});
+
+test('frame-rate independent smoothing matches the 60 fps tuning', () => {
+  assert.ok(Math.abs(frameCoef(0.08, 1 / 60) - 0.08) < 1e-12);
+  // Two 120 Hz frames move exactly as far as one 60 Hz frame.
+  const twoSteps = 1 - (1 - frameCoef(0.08, 1 / 120)) ** 2;
+  assert.ok(Math.abs(twoSteps - 0.08) < 1e-12);
+  assert.ok(Math.abs(frameDecay(0.88, 1 / 120) ** 2 - 0.88) < 1e-12);
+});
+
+// ── Synthetic music: 120 BPM kick + off-beat vocal syllables + steady pad ──
+function render({ seconds = 8, fps = 60, kickEvery = 0.5, vocalOffset = 0.25, sustained808 = false }) {
+  const frames = [];
+  const dt = 1 / fps;
+  for (let n = 0; n < seconds * fps; n++) {
+    const t = n * dt;
+    const s = new Uint8Array(BINS);
+    for (let i = 0; i < BINS; i++) s[i] = 60; // pad / noise floor
+    // Sustained 808 bass note: loud and constant under the kicks.
+    if (sustained808) for (let i = binOf(40); i <= binOf(80); i++) s[i] = 200;
+    // Kick: sharp attack, ~80 ms decay, energy at 50-120 Hz.
+    const kp = t % kickEvery;
+    const kick = kp < 0.08 ? 1 - kp / 0.08 : 0;
+    for (let i = binOf(50); i <= binOf(120); i++) s[i] = Math.max(s[i], 60 + kick * 190);
+    // Vocal syllable on the off-beat: 300 Hz-1.2 kHz, inside the OLD bass band.
+    const vp = (t - vocalOffset + kickEvery) % kickEvery;
+    const vocal = vp < 0.12 ? 1 - vp / 0.12 : 0;
+    for (let i = binOf(300); i <= binOf(1200); i++) s[i] = 60 + vocal * 180;
+    frames.push({ t, s });
+  }
+  return { frames, dt };
+}
+
+function detect(opts) {
+  const { frames, dt } = render(opts);
+  const f = new AudioFeatures(SR, FFT);
+  const bd = new BeatDetector();
+  const beats = [];
+  for (const { t, s } of frames) {
+    f.update(s, s, dt);
+    if (bd.update(f.kickFlux, t, dt).onBeat) beats.push(t);
+  }
+  return { beats, bd };
+}
+
+const nearestKickError = (t, every) => Math.min(t % every, every - (t % every));
+
+test('beats fire on kicks only, not on off-beat vocals', () => {
+  const { beats, bd } = detect({});
+  const settled = beats.filter(t => t > 1);
+  assert.ok(settled.length >= 12 && settled.length <= 15, `beats: ${settled.length}`);
+  for (const t of settled) assert.ok(nearestKickError(t, 0.5) < 0.05, `beat at ${t.toFixed(3)} is off the kick`);
+  assert.ok(Math.abs(bd.interval - 0.5) < 0.05, `interval ${bd.interval}`);
+});
+
+test('beats still fire under a sustained 808 bass note', () => {
+  const { beats } = detect({ sustained808: true });
+  assert.ok(beats.filter(t => t > 1).length >= 12);
+});
+
+test('detection is the same at 60 Hz and 120 Hz displays', () => {
+  const a = detect({ fps: 60 }).beats.filter(t => t > 1).length;
+  const b = detect({ fps: 120 }).beats.filter(t => t > 1).length;
+  assert.ok(Math.abs(a - b) <= 1, `60 Hz: ${a}, 120 Hz: ${b}`);
+});
+
+test('band levels separate bass from vocals', () => {
+  const f = new AudioFeatures(SR, FFT);
+  const s = new Uint8Array(BINS);
+  for (let i = binOf(300); i <= binOf(1200); i++) s[i] = 230; // vocal only
+  for (let n = 0; n < 60; n++) f.update(s, s, 1 / 60);
+  assert.ok(f.mid > 0.5, `mid ${f.mid}`);
+  assert.ok(f.bass < 0.15, `bass ${f.bass}`);
+});
+
+test('kick swell rises fast, peaks once and settles before the next beat', () => {
+  const k = new KickSwell();
+  k.strike(0.1, 0.5);
+  const dt = 1 / 60;
+  const values = [];
+  for (let n = 0; n < 30; n++) values.push(k.update(dt));
+  const peak = Math.max(...values);
+  const peakAt = values.indexOf(peak) * dt;
+  assert.ok(peakAt <= 0.1, `peak at ${peakAt}`);
+  assert.ok(values.every(v => v >= 0), 'never pulls inward (no oscillation)');
+  // Monotonic fall after the peak — a single swell, no wobble.
+  for (let i = values.indexOf(peak) + 1; i < values.length; i++) assert.ok(values[i] <= values[i - 1] + 1e-12);
+  assert.ok(values[values.length - 1] < peak * 0.15, 'mostly settled by the next beat');
+});
+
+test('delay line returns the value from the requested time', () => {
+  const d = new DelayLine(1);
+  for (let i = 0; i <= 100; i++) d.push(i / 100, i);
+  assert.equal(d.read(0.505), 50);
+  assert.equal(d.read(1.0), 100);
+  assert.equal(d.read(-5), 0); // before the first sample → oldest kept
+});
+
+test('playback delay uses output + base latency plus the user offset', () => {
+  assert.equal(playbackDelay({ outputLatency: 0.15, baseLatency: 0.01 }, 0), 0.16);
+  assert.ok(Math.abs(playbackDelay({ outputLatency: 0.15, baseLatency: 0.01 }, -60) - 0.1) < 1e-12);
+  assert.equal(playbackDelay({}, 0), 0);
+  assert.equal(playbackDelay(null, 900), 0.5);
+  assert.equal(playbackDelay({ outputLatency: 0 }, -200), 0);
+});
