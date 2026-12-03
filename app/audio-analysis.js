@@ -18,6 +18,8 @@
 
 export const BANDS = {
   kick:   [40, 150],      // kick-drum fundamental — beat detection
+  snare:  [1800, 5000],   // snare crack / clap — back-beat detection
+  hat:    [8000, 15000],  // hi-hats and shakers — subdivision detection
   bass:   [20, 250],      // sub + bass
   mid:    [250, 2000],    // low-mids, vocals, snare body
   high:   [2000, 6000],   // presence
@@ -97,6 +99,7 @@ export class AudioFeatures {
     this.prevOnset = null;
     this.bass = 0; this.mid = 0; this.high = 0; this.bright = 0;
     this.overall = 0; this.flux = 0; this.kickFlux = 0;
+    this.snareFlux = 0; this.hatFlux = 0;
   }
 
   /**
@@ -112,10 +115,15 @@ export class AudioFeatures {
     const rawBright = Math.pow(meanBins(levels, r.bright) / 255, 0.75);
     const rawAll    = Math.pow(meanBins(levels, this.allRange) / 255, 0.85);
 
-    let rawFlux = 0, rawKick = 0;
+    let rawFlux = 0, rawKick = 0, rawSnare = 0, rawHat = 0;
     if (this.prevOnset) {
       rawFlux = Math.min(positiveFlux(onset, this.prevOnset, this.allRange) / 60, 1);
       rawKick = Math.min(positiveFlux(onset, this.prevOnset, r.kick) / 48, 1);
+      rawHat = Math.min(positiveFlux(onset, this.prevOnset, r.hat) / 36, 1);
+      // Cymbals and hats also splash into the snare band; subtracting part of
+      // the hat-band flux keeps hats from reading as snares (0.75 tested on
+      // real Web Audio: 0.5 let hats through, 1.1 started missing snares).
+      rawSnare = Math.max(0, Math.min(positiveFlux(onset, this.prevOnset, r.snare) / 40, 1) - 0.75 * rawHat);
     } else {
       this.prevOnset = new Uint8Array(onset.length);
     }
@@ -131,6 +139,8 @@ export class AudioFeatures {
     this.flux     = env(this.flux,   rawFlux,   0.70, 0.18);
     this.overall  = env(this.overall, rawAll,   0.15, 0.15);
     this.kickFlux = env(this.kickFlux, rawKick, 0.85, 0.25);
+    this.snareFlux = env(this.snareFlux, rawSnare, 0.85, 0.3);
+    this.hatFlux = env(this.hatFlux, rawHat, 0.9, 0.4);
     // 48 log-spaced bands for the spectrum ring (fast rise, gentle fall).
     for (let b = 0; b < this.bandEdges.length; b++) {
       const raw = Math.pow(meanBins(levels, this.bandEdges[b]) / 255, 1.6);
@@ -143,6 +153,7 @@ export class AudioFeatures {
     return {
       bass: this.bass, mid: this.mid, high: this.high, bright: this.bright,
       overall: this.overall, flux: this.flux, kickFlux: this.kickFlux,
+      snareFlux: this.snareFlux, hatFlux: this.hatFlux,
       spectrum: Float32Array.from(this.spectrum),
     };
   }
@@ -154,7 +165,8 @@ export class AudioFeatures {
  * still rising, with a refractory period tied to the measured beat interval.
  */
 export class BeatDetector {
-  constructor({ ratio = 1.45, floor = 0.045, meanTau = 0.7 } = {}) {
+  constructor({ ratio = 1.45, floor = 0.045, meanTau = 0.7, minGap = 0.1 } = {}) {
+    this.minGap = minGap;
     this.ratio = ratio;
     this.floor = floor;
     this.meanTau = meanTau;
@@ -180,7 +192,7 @@ export class BeatDetector {
       if (gap < 2) this.interval = this.interval * 0.82 + gap * 0.18;
     }
     this.lastBeat = now;
-    this.cooldown = Math.max(0.1, this.interval * 0.38);
+    this.cooldown = Math.max(this.minGap, this.interval * 0.38);
     const strength = Math.min(0.5 + (kickFlux - threshold) / (threshold + 0.02), 1.6);
     return { onBeat: true, strength };
   }
@@ -212,6 +224,121 @@ export class KickSwell {
     this.target *= Math.exp(-dt / this.decayTau);
     if (this.value < 1e-4 && this.target < 1e-4) this.value = this.target = 0;
     return this.value;
+  }
+}
+
+/**
+ * Beat clock: estimates tempo and beat phase from onset times, so visuals can
+ * move on the beat grid — including through quiet passages where no kick is
+ * detected for a while.
+ *
+ *  - Period: inter-onset intervals are folded into 0.33–1.0 s (60–180 BPM) by
+ *    halving/doubling, then the most supported value wins (a 10 ms histogram
+ *    with neighbour smoothing), so missed kicks and off-beat hits don't pull it.
+ *  - Phase: a phase-locked loop. Each onset close to the predicted grid nudges
+ *    the grid halfway towards it; onsets far off the grid are ignored.
+ *  - Confidence (0..1): of the grid beats in the last 4 s, the share that had an
+ *    onset on them (stray off-beat hits don't count against it); it fades when
+ *    nothing has matched for a few seconds, so visuals can back off.
+ */
+export class TempoTracker {
+  constructor() {
+    this.onsets = [];
+    this.period = 0.5;
+    this.anchor = 0;      // time of a beat on the grid
+    this.matches = [];    // times of recent onsets that landed on the grid
+    this.lastMatch = -Infinity;
+    this.locked = false;
+  }
+
+  static fold(ioi) {
+    if (!(ioi > 0.08)) return null;
+    while (ioi < 0.33) ioi *= 2;
+    while (ioi > 1.0) ioi /= 2;
+    return ioi;
+  }
+
+  estimatePeriod() {
+    const times = this.onsets;
+    const votes = new Map();
+    // Every pair within 2 s votes, so a missed beat still contributes.
+    for (let i = 0; i < times.length; i++) {
+      for (let j = i + 1; j < times.length && times[j] - times[i] < 2.05; j++) {
+        const gap = times[j] - times[i];
+        for (let k = 1; k <= 4; k++) {
+          const p = gap / k;
+          if (p < 0.33 || p > 1.0) continue;
+          const bin = Math.round(p * 100);
+          votes.set(bin, (votes.get(bin) || 0) + 1 / k);
+        }
+      }
+    }
+    let best = 0, bestScore = 0;
+    for (const [bin, v] of votes) {
+      const score = v + 0.5 * ((votes.get(bin - 1) || 0) + (votes.get(bin + 1) || 0));
+      if (score > bestScore) { bestScore = score; best = bin; }
+    }
+    if (!best) return null;
+    // Refine: average of the gaps that voted for the winning bin.
+    let sum = 0, n = 0;
+    for (let i = 0; i < times.length; i++) {
+      for (let j = i + 1; j < times.length && times[j] - times[i] < 2.05; j++) {
+        const gap = times[j] - times[i];
+        for (let k = 1; k <= 4; k++) {
+          const p = gap / k;
+          if (Math.abs(p * 100 - best) <= 1.5) { sum += p; n++; }
+        }
+      }
+    }
+    return n ? sum / n : best / 100;
+  }
+
+  /** Feed an onset (e.g. a detected kick) at time t seconds. */
+  onset(t) {
+    this.onsets.push(t);
+    while (this.onsets.length && t - this.onsets[0] > 6) this.onsets.shift();
+    const est = this.onsets.length >= 3 ? this.estimatePeriod() : null;
+    if (est) this.period += (est - this.period) * (this.locked ? 0.35 : 1);
+
+    // Phase error to the nearest predicted beat, as a fraction of a period.
+    const beats = (t - this.anchor) / this.period;
+    const err = (beats - Math.round(beats)) * this.period;
+    const onGrid = Math.abs(err) < this.period * 0.18;
+    if (!this.locked) {
+      this.anchor = t;
+      this.locked = this.onsets.length >= 3;
+    } else if (onGrid) {
+      this.anchor = t - err * 0.5;   // move the grid halfway to the onset
+    } else if (t - this.lastMatch > 2.5) {
+      this.anchor = t;               // lost the grid — re-anchor on this onset
+    }
+    if (onGrid || !this.locked) {
+      this.lastMatch = t;
+      this.matches.push(t);
+      while (this.matches.length && t - this.matches[0] > 4) this.matches.shift();
+    }
+  }
+
+  /** Position within the current beat, 0 at the beat → 1 just before the next. */
+  phase(t) {
+    const b = (t - this.anchor) / this.period;
+    return b - Math.floor(b);
+  }
+
+  /** Integer beat count since the anchor (increments on each grid beat). */
+  beatIndex(t) {
+    return Math.floor((t - this.anchor) / this.period + 1e-6);
+  }
+
+  get bpm() { return 60 / this.period; }
+
+  confidence(t) {
+    if (!this.locked) return 0;
+    const recent = this.matches.filter(m => t - m <= 4).length;
+    const expected = Math.max(1, Math.min(4, t - (this.onsets[0] ?? t)) / this.period);
+    const share = Math.min(1, recent / expected);
+    const silence = Math.max(0, t - this.lastMatch - 2);
+    return share * Math.exp(-silence / 3);
   }
 }
 

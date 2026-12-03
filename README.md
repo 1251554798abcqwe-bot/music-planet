@@ -81,6 +81,21 @@ unit-tested in `test/audio-analysis.test.mjs`.
   own sliders (频谱光环, 鼓点火花; 0 turns them off).
 
   ![Spectrum ring](docs/media/spectrum-ring.png)
+- **Rhythm engine.** Besides the kick, snares/claps (1.8–5 kHz, minus part of
+  the hat band so cymbals don't count) and hi-hats (8–15 kHz) are detected
+  separately, and a beat clock (`TempoTracker`) estimates tempo and phase with
+  a phase-locked loop. Kick → swell, glow and sparks; snare → the ring flashes
+  and the orb twists left/right; hats → a shimmer on the lines; every beat on
+  the grid → the ring swings like a metronome, the orbit rings tick and a
+  soft glow pulses, even through bars where the kick drops out. The tuner
+  shows the detected BPM; 节奏联动 scales it (0 = off). On the 118 BPM lab
+  track through real Web Audio: 117.9 BPM, 17/17 snares on beats 2 and 4 with
+  no false hits, 67 hats for 67 eighth notes.
+
+  ![Rhythm: metronome swing and snare accents](docs/media/rhythm-sequence.png)
+- **Adaptive quality.** Frame time is measured every second; below ~45 fps for
+  3 s the bloom (then render) resolution steps down, and above ~57 fps for 12 s
+  it steps back up.
 - **Frame-rate independent.** All smoothing and decay is scaled by frame time,
   so 60 Hz and 120 Hz displays look the same.
 
