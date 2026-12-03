@@ -624,7 +624,43 @@
   #immersive-title .t { font-size: 22px; font-weight: 800; color: #fff; }
   #immersive-title .a { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(255,255,255,0.55); margin-top: 4px; }
 
+  /* Count-in (full screen only): 3-2-1 before singing starts after the intro
+     or a long gap. The frame darkens at the edges and the camera moves in, so
+     the song pulls you in; the number breathes with the kick. */
+  #im-focus {
+    position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse 62% 58% at 50% 46%, transparent 38%, rgba(2,0,8,0.78) 100%);
+  }
+  #im-countdown {
+    position: fixed; left: 50%; top: 45%; width: 24vh; height: 24vh;
+    transform: translate(-50%, -50%) scale(calc(1 + var(--kick, 0) * 0.35));
+    z-index: 6; pointer-events: none; opacity: 0; transition: opacity 0.5s ease;
+    display: flex; align-items: center; justify-content: center;
+  }
+  body.immersive.counting #im-countdown { opacity: 1; }
+  body.immersive.counting #immersive-lyrics { opacity: 0; }   /* the last line steps aside for the count */
+  #im-countdown svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  #im-countdown circle { fill: none; stroke-width: 1.6; }
+  #im-countdown .track { stroke: rgba(255,255,255,0.10); }
+  #im-countdown .arc {
+    stroke: var(--accent2, #b070ff); stroke-linecap: round;
+    filter: drop-shadow(0 0 6px var(--accent2, #b070ff));
+  }
+  #im-countdown .num {
+    font-size: 11vh; font-weight: 200; color: #fff; line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 28px var(--accent-glow, rgba(122,44,255,0.5)), 0 2px 18px rgba(0,0,0,0.5);
+  }
+  #im-countdown .num.pop { animation: cdIn 0.95s cubic-bezier(0.22, 1, 0.36, 1); }
+  @keyframes cdIn {
+    0%   { opacity: 0; transform: scale(1.35); filter: blur(8px); }
+    35%  { opacity: 1; transform: scale(1); filter: blur(0); }
+    80%  { opacity: 1; }
+    100% { opacity: 0.55; transform: scale(0.94); }
+  }
+
   @media (prefers-reduced-motion: reduce) {
+    #im-countdown .num.pop { animation: none; }
     #immersive-lyrics .im-cur { animation: none; }
     .lyric-line, .lyric-interlude { transition: opacity 0.3s ease; }
     .lyric-interlude i { animation: none; }
@@ -1083,6 +1119,29 @@
     gap: 2px;
   }
   #visual-panel.hidden { display: none; }
+  /* Speed: a text button (shows the current speed) and a small panel above it. */
+  #btn-speed {
+    width: auto; min-width: 28px; height: 28px; padding: 0 5px; opacity: 0.5;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.01em; font-variant-numeric: tabular-nums;
+    transition: opacity 0.2s, color 0.2s;
+  }
+  #btn-speed:hover { opacity: 0.85; }
+  #btn-speed.active { opacity: 1; color: var(--accent); }
+  #speed-panel {
+    position: fixed; bottom: calc(var(--bar-h) + 18px); padding: 4px;
+    background: rgba(5,1,10,0.93); border: 1px solid rgba(255,255,255,0.09); border-radius: 10px;
+    z-index: 70; box-shadow: 0 12px 32px rgba(0,0,0,0.58);
+    backdrop-filter: blur(12px) saturate(140%); -webkit-backdrop-filter: blur(12px) saturate(140%);
+  }
+  #speed-panel.hidden { display: none; }
+  #speed-panel .speeds { display: flex; gap: 2px; }
+  #speed-panel .visual-option { padding: 0 10px; font-variant-numeric: tabular-nums; }
+  #speed-pitch {
+    display: flex; align-items: center; gap: 7px; margin: 5px 4px 3px; padding-top: 6px;
+    border-top: 1px solid rgba(255,255,255,0.07);
+    font-size: 11.5px; color: rgba(255,255,255,0.6); cursor: pointer;
+  }
+  #speed-pitch input { accent-color: var(--accent2, #b070ff); margin: 0; }
   .visual-option {
     height: 30px;
     padding: 0 13px;
@@ -1558,6 +1617,11 @@
 
 <div id="immersive-lyrics" aria-live="polite"></div>
 <div id="immersive-title"><div class="t"></div><div class="a"></div></div>
+<div id="im-focus"></div>
+<div id="im-countdown" aria-hidden="true">
+  <svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="56"/><circle class="arc" cx="60" cy="60" r="56" stroke-dasharray="351.86" stroke-dashoffset="351.86"/></svg>
+  <span class="num"></span>
+</div>
 
 <!-- BOTTOM BAR -->
 <div class="panel" id="bottom-bar">
@@ -1614,6 +1678,7 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
       <span id="sleep-indicator"></span>
     </button>
+    <button class="ctrl-btn" id="btn-speed" title="播放速度 ([ 慢 · ] 快)">1×</button>
     <button class="ctrl-btn" id="btn-tuner" title="节奏调节器">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="7" cy="18" r="2.2" fill="currentColor" stroke="none"/></svg>
     </button>
@@ -1657,6 +1722,14 @@
   </button>
 </div>
 
+<!-- SPEED PANEL (speed buttons are built from SPEEDS) -->
+<div id="speed-panel" class="hidden">
+  <div class="speeds"></div>
+  <label id="speed-pitch" title="开：慢放更低沉、快放更明亮（像磁带变速）。关：只变速度，音高不变。">
+    <input type="checkbox" id="speed-pitch-box"> 音调跟着速度变
+  </label>
+</div>
+
 <!-- VIZ TUNER PANEL (rows are built by buildTunerPanel()) -->
 <div id="tuner-panel" class="hidden">
   <div class="tuner-title">
@@ -1678,6 +1751,8 @@
     <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
     <div class="row">沉浸模式<span><kbd>F</kbd></span></div>
     <div class="row">退出沉浸模式 / 关闭面板<span><kbd>Esc</kbd></span></div>
+    <div class="row">放慢 / 加快<span><kbd>[</kbd><kbd>]</kbd></span></div>
+    <div class="row">恢复原速<span><kbd>\</kbd></span></div>
     <div class="row">静音<span><kbd>M</kbd></span></div>
     <div class="row">喜欢当前歌曲<span><kbd>L</kbd></span></div>
     <div class="row">搜索<span><kbd>⌘</kbd><kbd>F</kbd></span></div>
@@ -1747,8 +1822,10 @@
 import * as THREE from './vendor/three.module.js';
 import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
-import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes } from './lyrics.js';
+import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes, countdownAt } from './lyrics.js';
 import { extractPalette } from './palette.js';
+import { bestOf, UrlCache } from './song-loader.js';
+import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES } from './anime-stage.js';
 import { AudioFeatures, BeatDetector, TempoTracker, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
 
@@ -2762,6 +2839,44 @@ const nebulaSwarm = new THREE.Points(nebulaGeo, nebulaMat);
 nebulaSwarm.renderOrder = 3;
 scene.add(nebulaSwarm);
 
+// ── One world: the backdrop takes the orb's colour ────────────────────
+// (user: "球后面的背景… 怎么让他们变得更融洽"). The sky, distance haze, hills and
+// drifting dust lean toward the cover colour the orb already uses, and a soft
+// haze behind the orb spills its light onto them. Everything eases with
+// applyEnvColor, so it changes with the song, never abruptly.
+const BACKDROP_BLEND = 0.55;   // 0 = old fixed purple dust, 1 = fully cover-coloured
+const _dustBase = { particle: new THREE.Color(0x5048b0), halo: new THREE.Color(0x5040a8), neb1: new THREE.Color(0x2A0B3D), neb2: new THREE.Color(0x4838a8) };
+const _bdTmp = new THREE.Color(), _bdHsl = {}, _bdApplied = new THREE.Color(0, 0, 0);
+let _bdFrame = 0;
+const backGlowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grad.addColorStop(0, 'rgba(255,255,255,0.55)'); grad.addColorStop(0.35, 'rgba(255,255,255,0.22)');
+  grad.addColorStop(0.7, 'rgba(255,255,255,0.05)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const backGlowMat = new THREE.SpriteMaterial({ map: backGlowTex, color: 0x7a2cff, transparent: true, opacity: 0.1,
+  blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false });
+const backGlow = new THREE.Sprite(backGlowMat);
+backGlow.position.set(0, 0.1, -1.6);
+backGlow.scale.setScalar(6);
+backGlow.renderOrder = -1;
+scene.add(backGlow);
+function applyBackdropTint(c) {
+  c.getHSL(_bdHsl);
+  const h = _bdHsl.h, sat = Math.min(_bdHsl.s, 0.7);
+  renderer.setClearColor(_bdTmp.setHSL(h, sat * 0.6, 0.015), 1);
+  scene.fog.color.setHSL(h, sat * 0.55, 0.02);   // hills fade into the sky instead of cutting across it
+  terrainMat.color.setHSL(h, sat * 0.5, 0.035);
+  terrainMat.emissive.setHSL(h, sat * 0.55, 0.014);
+  particleMat.color.copy(_dustBase.particle).lerp(_bdTmp.setHSL(h, sat * 0.8, 0.5), BACKDROP_BLEND);
+  haloMat2.color.copy(_dustBase.halo).lerp(_bdTmp.setHSL(h, sat * 0.8, 0.48), BACKDROP_BLEND);
+  nebulaUniforms.uColor1.value.copy(_dustBase.neb1).lerp(_bdTmp.setHSL(h, sat * 0.8, 0.14), BACKDROP_BLEND);
+  nebulaUniforms.uColor2.value.copy(_dustBase.neb2).lerp(_bdTmp.setHSL(h, sat * 0.8, 0.44), BACKDROP_BLEND);
+  backGlowMat.color.setHSL(h, Math.min(_bdHsl.s, 0.9), 0.5);
+}
+
 // ===================================================================
 // MARS TERRAIN
 // ===================================================================
@@ -3123,6 +3238,9 @@ let time = 0;
 // Immersive-mode state lives here so the first animate() frame can read it.
 const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: [] };
 let _immBlend = 0;   // 0..1, eased in animate() for the camera move
+const playSpeed = { rate: 1, pitch: false, eased: 1 };
+// Count-in: target set by tickImmersiveLyrics, eased in animate().
+const countIn = { target: 0, blend: 0, flash: 0, n: 0, on: false, focusOp: -1 };
 const clock = new THREE.Clock();
 
 // Reusable HSL scratch objects — avoids per-frame GC allocations
@@ -3609,8 +3727,10 @@ function animate() {
   // ── Core sphere — idle breathing + audio reactivity ───────────────
   // Integrated phase so rate change is seamless (no jump when audio energy changes)
   // Steady breathing (rate no longer changes with loudness)
-  _breathePhase  += delta * 0.72;
-  _breathe2Phase += delta * 1.37;
+  // The orb's own pace follows the playback speed: slowed songs float slower.
+  playSpeed.eased += (playSpeed.rate - playSpeed.eased) * (1 - Math.exp(-delta / 0.8));
+  _breathePhase  += delta * 0.72 * playSpeed.eased;
+  _breathe2Phase += delta * 1.37 * playSpeed.eased;
   // Amplitude grows slightly with audio energy — sphere breathes deeper during music
   const _bAmp = 0.025 + _sAudio * 0.02;   // slightly deeper breaths when the music is louder
   const _breathe = Math.sin(_breathePhase) * _bAmp + Math.sin(_breathe2Phase) * (_bAmp * 0.51);
@@ -3621,8 +3741,8 @@ function animate() {
   // every kick — same direction every time, so it reads as one steady,
   // rhythmic motion rather than a jolt.
   const ring = kickSwell.update(delta);
-  sphere.rotation.y += delta * (0.10 + ring * 2.2);
-  sphere.rotation.x += delta * (0.03 + ring * 0.6);
+  sphere.rotation.y += delta * (0.10 * playSpeed.eased + ring * 2.2);
+  sphere.rotation.x += delta * (0.03 * playSpeed.eased + ring * 0.6);
   // Radius follows the EQ band levels 1:1 — same variables the mini bars
   // render, so bar big = swing big, bar small = swing small. Uniform scale
   // on all axes keeps the silhouette a perfect circle.
@@ -3961,7 +4081,13 @@ function animate() {
   // Camera: slow, steady drift only (no shake, no punch) — calm-motion rule.
   camera.position.x = Math.sin(time * 0.11) * 0.32 * _immBlend + Math.sin(time * 0.23) * 0.09;
   camera.position.y = 1.2 + Math.cos(time * 0.29) * 0.055;
-  camera.position.z = 4.2 - 0.3 * _immBlend;
+  countIn.blend += (countIn.target - countIn.blend) * (1 - Math.exp(-delta / (countIn.target > countIn.blend ? 0.7 : 0.45)));
+  countIn.flash *= Math.exp(-delta / 0.5);
+  // The count-in moves the camera in a little further and darkens the edges.
+  camera.position.z = 4.2 - 0.3 * _immBlend - 0.35 * countIn.blend;
+  const _fo = Math.round(countIn.blend * 100) / 100;
+  if (_fo !== countIn.focusOp) { countIn.focusOp = _fo; document.getElementById('im-focus').style.opacity = _fo; }
+  if (countIn.on) document.getElementById('im-countdown').style.setProperty('--kick', kickSwell.value.toFixed(3));
   // Subtle bass-reactive lookAt — camera tilts very slightly toward sphere on heavy bass
   camera.lookAt(Math.sin(time * 0.17) * 0.03, -0.40, -1.5);
   // Cinematic beat punch: briefly zoom in on beat, springs back as spherePulse decays
@@ -3969,6 +4095,14 @@ function animate() {
   camera.fov += (_targetFov - camera.fov) * 0.12;
   camera.updateProjectionMatrix();
 
+  // Backdrop follows the orb's own (eased) colour; re-tinted only while it moves.
+  if (++_bdFrame % 4 === 0) {
+    const oc = sphereMat.uniforms.uColor2.value;
+    if (Math.abs(oc.r - _bdApplied.r) + Math.abs(oc.g - _bdApplied.g) + Math.abs(oc.b - _bdApplied.b) > 0.004) { applyBackdropTint(oc); _bdApplied.copy(oc); }
+  }
+  backGlowMat.opacity = audio.paused ? 0.03 : Math.min(0.14, 0.025 + _sBass * 0.025 + kickSwell.value * 0.25);
+  backGlow.scale.setScalar(6 * (1 + kickSwell.value * 0.4));
+  backGlow.visible = !anime.active;
   updateAnime(delta, time, { ring, bassPulse: _bassPulse, breathe: _breathe, time,
     beatFlash, snare: snareHit * VIZ.groove, hat: hatHit * VIZ.groove, grid: gridPulse * VIZ.groove, energy: _sAudio });
   if (anime.active) specRing.visible = false;
@@ -3979,7 +4113,7 @@ function animate() {
     if (bloomPass.enabled) {
       const _st = time - _songTransAt;
       const _flare = _st > 0.35 && _st < 3 ? Math.exp(-(_st - 0.35) / 0.6) * 1.1 : 0;
-      bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0 + _flare
+      bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0 + _flare + countIn.flash * 1.2
         + (snareHit * 0.35 + gridPulse * 0.18 + hatHit * 0.12) * VIZ.groove) * VIZ.glow;
       renderWithBloom();
     } else {
@@ -4093,27 +4227,41 @@ async function searchSongs(q) {
 // Quality actually obtained for the current song (NetEase risk control can
 // refuse the higher levels; the badge next to the time shows what you got).
 let lastSongQuality = null;
-async function getSongUrl(id) {
-  // Try 320k first, then fall back through quality levels
-  const qualities = [
+const TRIAL_QUALITY = { label: '试听', low: true, note: '这首歌需要会员，当前只能试听片段（登录会员账号可听完整版）' };
+const songUrlCache = new UrlCache();
+const _detailCache = new Map(), _lyricCache = new Map();   // id → Promise (small, per session)
+// All quality levels are requested at once and the best one that answers wins
+// (asking in turn cost ~1.3 s per level NetEase refused). Cached for a few minutes.
+function loadSongUrl(id) {
+  return songUrlCache.get(id, () => bestOf([
     { path: `/song/url/v1?id=${id}&level=exhigh`,   label: '极高', low: false, note: '极高音质 (320k)' },
     { path: `/song/url/v1?id=${id}&level=standard`, label: '标准', low: false, note: '标准音质' },
     { path: `/song/url?id=${id}&br=128000`,          label: '普通', low: true,  note: '网易云这次没有提供高音质，当前为 128k' },
-  ];
-  for (const q of qualities) {
-    try {
-      const data = await api(q.path);
-      const item = data.data?.[0];
-      if (item?.url) {
-        // A free 30-second trial of a VIP song comes back as a normal URL.
-        const trial = !!item.freeTrialInfo;
-        lastSongQuality = trial ? { label: '试听', low: true, note: '这首歌需要会员，当前只能试听片段（登录会员账号可听完整版）' } : q;
-        return item.url;
-      }
-    } catch (e) { /* try next */ }
+  ].map(q => ({ quality: q, run: async () => {
+    const item = (await api(q.path)).data?.[0];
+    return item?.url ? { url: item.url, trial: !!item.freeTrialInfo } : null;
+  } }))));
+}
+async function getSongUrl(id) {
+  const r = await loadSongUrl(id);
+  lastSongQuality = r ? (r.trial ? TRIAL_QUALITY : r.quality) : null;
+  return r ? r.url : null;
+}
+function cachedOnce(cache, id, load) {
+  if (!cache.has(id)) {
+    const p = load(id).catch(e => { cache.delete(id); throw e; });
+    cache.set(id, p);
+    if (cache.size > 60) cache.delete(cache.keys().next().value);
   }
-  lastSongQuality = null;
-  return null;
+  return cache.get(id);
+}
+// Warm everything a song needs so it starts at once when chosen.
+function prefetchSong(song) {
+  if (!song?.id || song.fee === 1 && !sessionCookie) { /* still try: trial clips exist */ }
+  if (!song?.id) return;
+  loadSongUrl(song.id);
+  cachedOnce(_detailCache, song.id, getSongDetail).catch(() => {});
+  cachedOnce(_lyricCache, song.id, getLyric).catch(() => {});
 }
 function showQualityBadge() {
   const el = document.getElementById('quality-badge');
@@ -4200,7 +4348,7 @@ function renderLyricHighlight(activeIdx) {
 // Per-frame: karaoke fill of the sung line and the interlude dots. Cheap —
 // only the active line's words are touched.
 function tickLyrics() {
-  if (immersive.on) tickImmersiveLyrics(audio.currentTime);
+  if (immersive.on || countIn.on || countIn.target) tickImmersiveLyrics(audio.currentTime);
   if (!state.lyrics.length || !lyricView.els.length) return;
   const t = audio.currentTime;
   syncLyrics();
@@ -4371,9 +4519,31 @@ window.addEventListener('mousemove', () => {
 });
 
 // Large current line (+ translation and next line) over the planet.
+const _cdArc = () => document.querySelector('#im-countdown .arc');
+function setCountIn(cd) {
+  const on = !!cd;
+  if (on !== countIn.on) {
+    countIn.on = on;
+    document.body.classList.toggle('counting', on);
+    // Singing starts: a soft glow bloom as the first line arrives.
+    if (!on && countIn.n === 1) countIn.flash = 1;
+    if (!on) countIn.n = 0;
+  }
+  countIn.target = on ? 1 : 0;
+  if (!on) return;
+  if (cd.n !== countIn.n) {
+    countIn.n = cd.n;
+    const num = document.querySelector('#im-countdown .num');
+    num.textContent = cd.n;
+    num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop');
+  }
+  _cdArc().setAttribute('stroke-dashoffset', (351.86 * (1 - cd.progress)).toFixed(1));
+}
+
 function tickImmersiveLyrics(t) {
   const box = document.getElementById('immersive-lyrics');
-  if (!box || !immersive.on) return;
+  if (!box || !immersive.on) { if (countIn.on || countIn.target) setCountIn(null); return; }
+  setCountIn(!audio.paused && state.lyrics.length ? countdownAt(state.lyrics, t, 3 * playSpeed.rate, 6 * playSpeed.rate) : null);
   const i = state.lyrics.length ? activeLineIndex(state.lyrics, t) : -1;
   if (i !== immersive.shownLine) {
     immersive.shownLine = i;
@@ -4535,6 +4705,7 @@ function enqueueEnd(song) {
 // Wire click + keyboard (Enter/Space) + right-click menu onto a song row.
 // `song` is the song object; `onPlay` runs on activation.
 function bindSongItem(el, song, onPlay) {
+  el._song = song;   // for hover prefetch
   el.setAttribute('role', 'button');
   el.setAttribute('tabindex', '0');
   el.addEventListener('click', onPlay);
@@ -4581,109 +4752,115 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideContextM
 // ===================================================================
 // PLAY SONG
 // ===================================================================
-let loading = false;
+// The newest request wins: clicking another song while one is still loading
+// switches straight to it (the old lock ignored the click).
+let _playToken = 0;
+
+function showSongArt(artUrl) {
+  const barArt = document.getElementById('bar-art');
+  const barArtPlaceholder = document.getElementById('bar-art-placeholder');
+  const rightArt = document.getElementById('right-album-art');
+  const rightPlaceholder = document.getElementById('right-art-placeholder');
+  if (artUrl) {
+    barArt.src = artUrl + '?param=130y130';
+    barArt.style.display = 'block';
+    if (barArtPlaceholder) barArtPlaceholder.style.display = 'none';
+    rightArt.src = artUrl + '?param=512y512';
+    rightArt.style.display = 'block';
+    rightPlaceholder.style.display = 'none';
+    extractAccentColor(artUrl + '?param=50y50', applyAccentColor);
+    setAmbientArt(artUrl + '?param=200y200');
+  } else {
+    barArt.src = '';
+    setAmbientArt('');
+    barArt.style.display = 'none';
+    if (barArtPlaceholder) barArtPlaceholder.style.display = 'flex';
+    rightArt.style.display = 'none';
+    rightPlaceholder.style.display = 'flex';
+  }
+}
+
+function setMediaSession(song, artistStr, album, artUrl) {
+  if (!('mediaSession' in navigator)) return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: song.name || '', artist: artistStr, album: album || '',
+    artwork: artUrl ? [{ src: artUrl + '?param=512y512', sizes: '512x512', type: 'image/jpeg' }] : [],
+  });
+}
 
 async function playIndex(idx, _skipCount = 0) {
-  if (loading) return;
   if (idx < 0 || idx >= state.playlist.length) return;
+  const token = ++_playToken;
+  const current = () => token === _playToken;
 
-  document.querySelector('.bar-song-info').classList.add('fade-out');
-
-  loading = true;
   state.currentIndex = idx;
   updatePlaylistActive(idx);
 
   const song = state.playlist[idx];
   const songId = song.id;
 
-  document.getElementById('bar-title').textContent = song.name || '加载中...';
+  // Everything already known shows at once: title, artist, and the cover the
+  // list already has. The audio link, full details and lyrics load in parallel.
   const artistStr = Array.isArray(song.artists)
     ? song.artists.map(a => a.name).join(' / ')
     : (song.ar ? song.ar.map(a => a.name).join(' / ') : '未知歌手');
+  document.getElementById('bar-title').textContent = song.name || '加载中...';
   document.getElementById('bar-artist').textContent = artistStr;
+  const rightTitle = document.getElementById('right-song-title');
+  const rightArtist = document.getElementById('right-song-artist');
+  if (rightTitle) rightTitle.textContent = song.name || '';
+  if (rightArtist) rightArtist.textContent = artistStr;
+  document.title = `${song.name || ''} · ${artistStr} — Nebula`;
+  let artUrl = song.al?.picUrl || song.album?.picUrl || '';
+  if (artUrl) showSongArt(artUrl);
+  setMediaSession(song, artistStr, song.al?.name, artUrl);
 
-  // Reset lyrics
   state.lyrics = [];
   state.currentLyricIndex = -1;
   renderLyrics([]);
 
+  const urlP = getSongUrl(songId).catch(() => null);
+  const detailP = cachedOnce(_detailCache, songId, getSongDetail).catch(() => null);
+  const lyricP = cachedOnce(_lyricCache, songId, getLyric).catch(() => ({ lrc: '', tlyric: '', yrc: '' }));
+
+  // Cover / album name: refine when the detail arrives (never blocks the audio).
+  detailP.then(detail => {
+    if (!current() || !detail) return;
+    const full = detail.al?.picUrl || '';
+    if (full && full !== artUrl) { artUrl = full; showSongArt(full); }
+    else if (!artUrl) showSongArt('');
+    setMediaSession(song, artistStr, detail.al?.name || song.al?.name, artUrl);
+  });
+  // Lyrics: shown as soon as they arrive, usually before the first line is sung.
+  lyricP.then(lyricStr => {
+    if (!current()) return;
+    const { lines } = buildLyrics(lyricStr);
+    state.lyrics = lines;
+    state.currentLyricIndex = -1;
+    renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')));
+    if (immersive.on) immersive.shownLine = -2;
+  });
+
   try {
-    const [urlData, detail, lyricStr] = await Promise.all([
-      getSongUrl(songId).catch(() => null),
-      getSongDetail(songId).catch(() => null),
-      getLyric(songId).catch(() => ({ lrc: '', tlyric: '', yrc: '' })),
-    ]);
+    // Fade the old song out while the new link is being fetched.
+    initAudio();
+    const fadeP = (!audio.paused && audio.currentTime > 0) ? fadeTo(0, 220) : null;
+    const urlData = await urlP;
+    if (!current()) return;
 
     if (!urlData) {
-      document.querySelector('.bar-song-info').classList.remove('fade-out');
-      loading = false;
+      songUrlCache.drop(songId);
+      if (fadeP) { await fadeP; if (current()) audio.pause(); }
       // Stop cascading if we've skipped several unplayable songs in a row.
-      if (_skipCount >= 4) {
-        showToast('连续多首无法播放，已停止');
-        return;
-      }
+      if (_skipCount >= 4) { showToast('连续多首无法播放，已停止'); return; }
       showToast(`"${song.name}" 无版权/需VIP，已跳过`);
       const next = idx + 1;
       if (next < state.playlist.length) playIndex(next, _skipCount + 1);
       return;
     }
+    if (fadeP) { await fadeP; if (!current()) return; }
 
-    // Album art — fall back to picUrl from search result if detail call failed
-    const artUrl = detail?.al?.picUrl || song.al?.picUrl || song.album?.picUrl || '';
-    const barArt = document.getElementById('bar-art');
-    const barArtPlaceholder = document.getElementById('bar-art-placeholder');
-    const rightArt = document.getElementById('right-album-art');
-    const rightPlaceholder = document.getElementById('right-art-placeholder');
-    if (artUrl) {
-      barArt.src = artUrl + '?param=130y130';
-      barArt.style.display = 'block';
-      if (barArtPlaceholder) barArtPlaceholder.style.display = 'none';
-      rightArt.src = artUrl + '?param=512y512';
-      rightArt.style.display = 'block';
-      rightPlaceholder.style.display = 'none';
-      extractAccentColor(artUrl + '?param=50y50', applyAccentColor);
-      setAmbientArt(artUrl + '?param=200y200');
-    } else {
-      barArt.src = '';
-      setAmbientArt('');
-      barArt.style.display = 'none';
-      if (barArtPlaceholder) barArtPlaceholder.style.display = 'flex';
-      rightArt.style.display = 'none';
-      rightPlaceholder.style.display = 'flex';
-    }
-
-    // Right panel song info
-    const rightTitle = document.getElementById('right-song-title');
-    const rightArtist = document.getElementById('right-song-artist');
-    if (rightTitle) rightTitle.textContent = song.name || '';
-    if (rightArtist) rightArtist.textContent = artistStr;
-
-    document.querySelector('.bar-song-info').classList.remove('fade-out');
-
-    // Window title (Cmd+Tab / dock context) + heart state + system media controls
-    document.title = `${song.name || ''} · ${artistStr} — Nebula`;
     updateLikeUI();
-    if ('mediaSession' in navigator) {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: song.name || '',
-        artist: artistStr,
-        album: detail?.al?.name || song.al?.name || '',
-        artwork: artUrl ? [{ src: artUrl + '?param=512y512', sizes: '512x512', type: 'image/jpeg' }] : [],
-      });
-    }
-
-    // Lyrics + translation
-    const { lines: _lyricLines } = buildLyrics(lyricStr);
-    const _transMap = matchTranslations(_lyricLines, parseLRC(lyricStr.tlyric || ''));
-    state.lyrics = _lyricLines;
-    state.currentLyricIndex = -1;
-    renderLyrics(_lyricLines, _transMap);
-
-    // Crossfade: fade out → switch → fade in
-    initAudio();
-    if (!audio.paused && audio.currentTime > 0) {
-      await fadeTo(0, 280);
-    }
     audio.crossOrigin = 'anonymous';  // re-arm viz even after a per-song CORS fallback
     audio.src = urlData;
     showQualityBadge();
@@ -4691,17 +4868,28 @@ async function playIndex(idx, _skipCount = 0) {
     _songTransAt = time;
     if (immersive.on) { immersive.shownLine = -2; showImmersiveTitle(); }
     audio.volume = 0;
-    await audio.play().catch(e => console.warn('Play error:', e));
+    await audio.play().catch(e => { if (current()) console.warn('Play error:', e); });
+    if (!current()) return;
     fadeTo(state.volume, 350);
     addToHistory(song);
-
+    // Warm the next song so it starts at once.
+    if (!state.shuffle && idx + 1 < state.playlist.length) prefetchSong(state.playlist[idx + 1]);
   } catch (err) {
+    if (!current()) return;
     showToast('这首歌没能加载出来，请稍后再试');
     console.error(err);
   }
-
-  loading = false;
 }
+
+// Hovering a song for a moment warms it, so the click that follows is instant.
+let _hoverPrefetch = 0;
+document.addEventListener('mouseover', (e) => {
+  const item = e.target.closest?.('.song-item');
+  if (!item || item.classList.contains('unplayable') || item === document._lastHoverItem) return;
+  document._lastHoverItem = item;
+  clearTimeout(_hoverPrefetch);
+  _hoverPrefetch = setTimeout(() => { if (item.matches(':hover') && item._song) prefetchSong(item._song); }, 140);
+});
 
 // ===================================================================
 // AUDIO EVENTS
@@ -4887,7 +5075,8 @@ function applyEnvColor(c2Color) {
   orbitRings.forEach(ring => ring.material.color.copy(ringCol));
   cometHeadMats.forEach(mat => mat.color.copy(ringCol));
   cometTailMats.forEach(mat => mat.color.copy(ringCol));
-  // particleMat and haloMat2 intentionally NOT recolored — fixed muted purple per governance brief.
+  // particleMat / haloMat2 / nebula: blended part-way toward the cover colour in
+  // applyBackdropTint (they used to stay fixed purple, which clashed with non-purple covers).
   waveMat.color.copy(ringCol);
   barMat.color.copy(ringCol);
   sphereLight.color.copy(glowCol);
@@ -5109,8 +5298,54 @@ function savePrefs() {
     shuffle: state.shuffle, repeat: state.repeat,
     theme: state.theme, volume: state.volume,
     visualMode: state.visualMode,
+    speed: playSpeed.rate, speedPitch: playSpeed.pitch,
   }));
 }
+
+// ── Playback speed ────────────────────────────────────────────────
+// The analyser hears the speed-changed audio, so the visuals, the beat clock
+// and the lyrics (which follow audio.currentTime) all stay in step by themselves.
+function applySpeed(rate, { silent = false, pitch = playSpeed.pitch } = {}) {
+  playSpeed.rate = clampSpeed(rate);
+  playSpeed.pitch = !!pitch;
+  // defaultPlaybackRate keeps the speed when the next song loads.
+  audio.defaultPlaybackRate = audio.playbackRate = playSpeed.rate;
+  audio.preservesPitch = !playSpeed.pitch;
+  const btn = document.getElementById('btn-speed');
+  btn.textContent = speedLabel(playSpeed.rate);
+  btn.classList.toggle('active', playSpeed.rate !== 1);
+  document.querySelectorAll('#speed-panel .speeds .visual-option').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === playSpeed.rate));
+  document.getElementById('speed-pitch-box').checked = playSpeed.pitch;
+  if (!silent) showToast(playSpeed.rate === 1 ? '原速' : `${playSpeed.rate < 1 ? '放慢' : '加快'} ${speedLabel(playSpeed.rate)}`);
+}
+(function buildSpeedPanel() {
+  const row = document.querySelector('#speed-panel .speeds');
+  for (const sp of SPEEDS) {
+    const b = document.createElement('button');
+    b.className = 'visual-option'; b.dataset.speed = sp; b.textContent = speedLabel(sp);
+    b.addEventListener('click', () => { applySpeed(sp); savePrefs(); });
+    row.appendChild(b);
+  }
+  const panel = document.getElementById('speed-panel'), btn = document.getElementById('btn-speed');
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    panel.classList.toggle('hidden');
+    if (!panel.classList.contains('hidden')) {
+      const r = btn.getBoundingClientRect();
+      panel.style.left = Math.max(8, Math.min(window.innerWidth - panel.offsetWidth - 8, r.left + r.width / 2 - panel.offsetWidth / 2)) + 'px';
+    }
+  });
+  document.getElementById('speed-pitch-box').addEventListener('change', (e) => { applySpeed(playSpeed.rate, { silent: true, pitch: e.target.checked }); savePrefs(); });
+  document.addEventListener('click', (e) => { if (!panel.classList.contains('hidden') && !panel.contains(e.target) && e.target !== btn) panel.classList.add('hidden'); });
+  window.addEventListener('keydown', (e) => {
+    if (e.target.matches('input:not([type=checkbox]):not([type=range]), textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === '[') { applySpeed(stepSpeed(playSpeed.rate, -1)); savePrefs(); }
+    else if (e.key === ']') { applySpeed(stepSpeed(playSpeed.rate, 1)); savePrefs(); }
+    else if (e.key === '\\') { applySpeed(1); savePrefs(); }
+    else if (e.key === 'Escape') panel.classList.add('hidden');
+  });
+  applySpeed(1, { silent: true });
+})();
 
 const RESUME_QUEUE_CAP = 500;   // keep localStorage well under quota (~100KB at 500 songs)
 
@@ -5141,6 +5376,7 @@ setInterval(() => { if (!audio.paused) saveResume(); }, 5000);
   if (prefs) {
     applyTheme('violet');   // colour follows the album cover; old saved themes ignored
     if (prefs.visualMode) applyVisualMode(prefs.visualMode, true);
+    if (prefs.speed) applySpeed(prefs.speed, { silent: true, pitch: !!prefs.speedPitch });
     if (typeof prefs.volume === 'number') {
       state.volume = prefs.volume;
       audio.volume = prefs.volume;

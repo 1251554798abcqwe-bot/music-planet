@@ -127,3 +127,24 @@ export function findInterludes(lines, minGap = 5) {
   }
   return gaps;
 }
+
+/**
+ * Count-in before singing resumes: during the last `lead` seconds before a
+ * line that follows a long quiet stretch (the intro, or a gap of at least
+ * `minGap` seconds), returns { next, remaining, n, progress }:
+ *   remaining — seconds until the line starts (0 < remaining <= lead)
+ *   n         — the number to show: 3, 2, 1
+ *   progress  — 0 at the start of the count-in, 1 when the line starts
+ * Otherwise null.
+ */
+export function countdownAt(lines, t, lead = 3, minGap = 6) {
+  if (!lines.length) return null;
+  const next = activeLineIndex(lines, t) + 1;
+  if (next >= lines.length) return null;
+  const prevEnd = next > 0 ? lines[next - 1].end : 0;
+  const startAt = lines[next].time;
+  if (startAt - prevEnd < minGap) return null;
+  const remaining = startAt - t;
+  if (!(remaining > 0 && remaining <= lead)) return null;
+  return { next, remaining, n: Math.min(Math.ceil(remaining), Math.ceil(lead)), progress: 1 - remaining / lead };
+}

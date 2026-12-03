@@ -73,3 +73,23 @@ test('interludes are found for a long intro and long gaps only', () => {
     { after: 1, start: 18, end: 30 },
   ]);
 });
+
+import { countdownAt } from '../app/lyrics.js';
+
+test('count-in: 3-2-1 before the first line after an intro', () => {
+  const lines = [{ time: 12, end: 15 }, { time: 15.5, end: 18 }, { time: 30, end: 33 }];
+  assert.equal(countdownAt(lines, 8.5), null);                 // too early
+  assert.equal(countdownAt(lines, 9.2).n, 3);
+  assert.equal(countdownAt(lines, 10.5).n, 2);
+  assert.equal(countdownAt(lines, 11.4).n, 1);
+  assert.ok(Math.abs(countdownAt(lines, 10.5).progress - 0.5) < 1e-9);
+  assert.equal(countdownAt(lines, 12.1), null);                // singing started
+});
+
+test('count-in: after a long gap, never between close lines', () => {
+  const lines = [{ time: 12, end: 15 }, { time: 15.5, end: 18 }, { time: 30, end: 33 }];
+  assert.equal(countdownAt(lines, 14.8), null);                // 0.5 s gap → no count
+  assert.equal(countdownAt(lines, 28).n, 2);                   // 12 s gap → counts
+  assert.equal(countdownAt([], 1), null);
+  assert.equal(countdownAt([{ time: 2, end: 4 }], 0.5), null); // short intro
+});
