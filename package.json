@@ -7,6 +7,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
+    "check": "node --check main.js && node --check lib/main-helpers.js",
     "predist": "rm -rf api-staging && mkdir -p api-staging && cd api-staging && npm init -y > /dev/null 2>&1 && npm pkg set overrides.music-metadata=11.14.0 && npm i --omit=dev --no-audit --no-fund NeteaseCloudMusicApi@4.32.0",
     "dist": "electron-builder --mac --dir"
   },
@@ -28,6 +30,7 @@
     },
     "files": [
       "main.js",
+      "lib/**/*",
       "app/**/*"
     ],
     "extraResources": [
@@ -51,6 +54,7 @@
   "overrides": {
     "basic-ftp": "6.2.3",
     "brace-expansion": "5.0.12",
-    "music-metadata": "11.14.0"
+    "music-metadata": "11.14.0",
+    "tar": "8.0.5"
   }
 }

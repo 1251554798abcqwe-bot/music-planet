@@ -2,13 +2,9 @@
 // Each exception must name the advisory and why this app cannot reach it.
 import { execFileSync } from 'node:child_process'
 
-const ACCEPTED = {
-  // node-forge <=1.4.0 (no patched release): PKCS#1 v1.5 *signature verification*
-  // accepts extra DigestAlgorithm elements. NeteaseCloudMusicApi only uses
-  // forge.pki.publicKeyFromPem(...).encrypt(...) in util/crypto.js and never
-  // verifies signatures. Remove once node-forge ships a fix.
-  'https://github.com/advisories/GHSA-86w9-cpqp-85rv': 'node-forge signature verification is not used',
-}
+// No exceptions are currently needed. The node-forge signature-verification
+// exception (GHSA-86w9-cpqp-85rv) was removed once node-forge 1.4.4 shipped a fix.
+const ACCEPTED = {}
 
 let raw
 try {
