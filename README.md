@@ -58,6 +58,16 @@ unit-tested in `test/audio-analysis.test.mjs`.
   Parsing and timing live in [`app/lyrics.js`](app/lyrics.js) with tests.
 
   ![Lyrics before and after](docs/media/lyrics-before-after.png)
+- **Album-art colours.** The cover is clustered with k-means
+  ([`app/palette.js`](app/palette.js)) into a main and a second colour, so an
+  orange-on-blue cover gives orange and blue rather than their purple
+  average. Orb lines take the main colour; the core, rings, comets and glow
+  take the second, easing over instead of snapping. Particles and the nebula
+  keep their fixed muted purple.
+- **Song transitions.** On a new song the orb inhales, then blooms in the new
+  colours.
+
+  ![Song change: inhale, then bloom in new colours](docs/media/song-transition.png)
 - **Frame-rate independent.** All smoothing and decay is scaled by frame time,
   so 60 Hz and 120 Hz displays look the same.
 

@@ -1553,6 +1553,7 @@ import * as THREE from './vendor/three.module.js';
 import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
 import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes } from './lyrics.js';
+import { extractPalette } from './palette.js';
 import { AudioFeatures, BeatDetector, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
 
 // ===================================================================
@@ -2780,6 +2781,13 @@ let _breathe2Phase = 0;
 // ╚══════════════════════════════════════════════════════════════════════╝
 
 // Dynamic sphere color targets — lerped smoothly each frame
+// Environment (rings, comets, glow) colour eases toward _envTarget each frame.
+const _envTarget = new THREE.Color(0x7A2CFF);
+const _envCurrent = new THREE.Color(0x7A2CFF);
+const _envApplied = new THREE.Color(0x7A2CFF);
+let _envFrame = 0;
+// Song-change transition: the orb inhales, then flares in the new colours.
+let _songTransAt = -10;
 let _tColor1 = new THREE.Color(0x2A0B3D);
 let _tColor2 = new THREE.Color(0x7A2CFF);
 let _mixHue = 0, _mixCssFrame = 0;
@@ -3035,7 +3043,10 @@ function animate() {
   const bandRadial = (bassLevel * 0.075 + midLevel * 0.025 + highLevel * 0.012) * VIZ.radius;
   // Beat-locked swell layered on top — the kick "strike"
   const ring = kickSwell.update(delta);
-  const sScale = Math.max(0.91, Math.min(1.0 + _breathe * 0.45 + bandRadial + ring, 1.12));
+  // Song change: a quick inhale (0-0.55 s) before the new song blooms in.
+  const _sinceTrans = time - _songTransAt;
+  const _inhale = _sinceTrans >= 0 && _sinceTrans < 0.55 ? Math.sin(Math.PI * _sinceTrans / 0.55) * 0.07 : 0;
+  const sScale = Math.max(0.86, Math.min(1.0 + _breathe * 0.45 + bandRadial + ring - _inhale, 1.12));
   sphere.scale.set(sScale, sScale, sScale);
 
   // Per-band smoothing — brief targets: bass 0.055/frame, mid 0.04/frame, treble 0.025/frame at 60fps
@@ -3083,8 +3094,17 @@ function animate() {
     }
   }
 
-  // Smooth color transition toward target (~1.8s time constant)
-  const _cf = 1.0 - Math.exp(-delta / 1.8);
+  // Smooth color transition toward target (~1.8s; ~0.7s right after a song change)
+  const _sinceSong = time - _songTransAt;
+  const _cf = 1.0 - Math.exp(-delta / (_sinceSong < 2.5 ? 0.7 : 1.8));
+  if (state.theme !== 'mix') {
+    _envCurrent.lerp(_envTarget, 1.0 - Math.exp(-delta / (_sinceSong < 2.5 ? 0.8 : 1.6)));
+    // Only re-apply while the colour is still moving (applyEnvColor allocates).
+    if (++_envFrame % 2 === 0 && (Math.abs(_envCurrent.r - _envApplied.r) + Math.abs(_envCurrent.g - _envApplied.g) + Math.abs(_envCurrent.b - _envApplied.b)) > 0.002) {
+      applyEnvColor(_envCurrent);
+      _envApplied.copy(_envCurrent);
+    }
+  }
   sphereMat.uniforms.uColor1.value.lerp(_tColor1, _cf);
   sphereMat.uniforms.uColor2.value.lerp(_tColor2, _cf);
   // Color energy model — hue follows the current theme/album target, lightness breathes with music
@@ -3346,7 +3366,9 @@ function animate() {
     // Glow swells with the bass and flares on each kick; 辉光强度 = 0 turns bloom off.
     bloomPass.enabled = VIZ.glow > 0;
     if (bloomPass.enabled) {
-      bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0) * VIZ.glow;
+      const _st = time - _songTransAt;
+      const _flare = _st > 0.35 && _st < 3 ? Math.exp(-(_st - 0.35) / 0.6) * 1.1 : 0;
+      bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0 + _flare) * VIZ.glow;
       renderWithBloom();
     } else {
       renderer.render(scene, camera);
@@ -3364,38 +3386,16 @@ function extractAccentColor(imgUrl, callback) {
   img.crossOrigin = 'anonymous';
   img.onload = () => {
     try {
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 50;
-    const ctx = cv.getContext('2d');
-    ctx.drawImage(img, 0, 0, 50, 50);
-    const data = ctx.getImageData(0, 0, 50, 50).data;
-
-    let rSum = 0, gSum = 0, bSum = 0, count = 0;
-    let rAllSum = 0, gAllSum = 0, bAllSum = 0, allCount = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i], g = data[i+1], b = data[i+2];
-      const brightness = (r + g + b) / 3;
-      const saturation = Math.max(r, g, b) - Math.min(r, g, b);
-      rAllSum += r; gAllSum += g; bAllSum += b; allCount++;
-      // Widened vivid-pixel window — the old range (30-170 brightness, sat>40)
-      // excluded nearly all pixels of minimalist/pastel/monochrome covers.
-      if (brightness > 15 && brightness < 240 && saturation > 12) {
-        rSum += r; gSum += g; bSum += b; count++;
-      }
-    }
-
-    // No vivid pixels? Fall back to the whole image's average instead of a
-    // fixed constant, so muted covers still get their own per-song hue.
-    const n = count > 0 ? count : allCount;
-    const r = (count > 0 ? rSum : rAllSum) / n / 255;
-    const g = (count > 0 ? gSum : gAllSum) / n / 255;
-    const b = (count > 0 ? bSum : bAllSum) / n / 255;
-    const threeColor = new THREE.Color(r, g, b);
-    const hsl = {};
-    threeColor.getHSL(hsl);
-    // Clamp lightness ≤ 0.45 and boost saturation — prevents pale/white colors
-    threeColor.setHSL(hsl.h, Math.min(1.0, hsl.s * 1.4), Math.min(0.45, Math.max(0.25, hsl.l)));
-    callback(`#${threeColor.getHexString()}`, threeColor);
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 48;
+      const ctx = cv.getContext('2d');
+      ctx.drawImage(img, 0, 0, 48, 48);
+      // k-means palette (see palette.js): the colours you actually see on the
+      // cover, not their muddy average.
+      const pal = extractPalette(ctx.getImageData(0, 0, 48, 48).data);
+      const [h, sat, l] = pal.primary;
+      const threeColor = new THREE.Color().setHSL(h, Math.min(1.0, sat * 1.4), Math.min(0.45, Math.max(0.25, l)));
+      callback(`#${threeColor.getHexString()}`, threeColor, pal);
     } catch (e) {
       callback('rgb(122,44,255)', new THREE.Color(0x7A2CFF));
     }
@@ -3404,7 +3404,7 @@ function extractAccentColor(imgUrl, callback) {
   img.src = imgUrl;
 }
 
-function applyAccentColor(cssColor, threeColor) {
+function applyAccentColor(cssColor, threeColor, palette = null) {
   // Album art drives CSS accent tokens and (per user request) the orb's target colors too.
   const hsl = {};
   threeColor.getHSL(hsl);
@@ -3424,8 +3424,13 @@ function applyAccentColor(cssColor, threeColor) {
   // Orb target colors — same hue, same dark/bright split as the theme-dot palette (THEME_SPHERE),
   // so per-song album art now drives the sphere too. In 'mix' mode this gets overwritten again on
   // the next frame by the hue-cycling loop, same precedence the CSS accent vars already had.
-  _tColor1.setHSL(h, 0.90, 0.12);
+  // Two-tone orb: bright lines in the cover's main colour, interior in its
+  // second colour. Rings, comets and glow take the second colour too, easing
+  // over (see _envTarget in animate) instead of snapping.
+  const h2 = palette ? palette.secondary[0] : h;
+  _tColor1.setHSL(h2, 0.90, 0.13);
   _tColor2.setHSL(h, 1.00, 0.50);
+  if (state.theme !== 'mix') _envTarget.setHSL(h2, 0.85, palette?.vivid === false ? 0.38 : 0.48);
   // Feed raw album color to Liquid Aura (clamped independently inside updateLiquidAccent)
   updateLiquidAccent(threeColor);
 }
@@ -3927,6 +3932,7 @@ async function playIndex(idx, _skipCount = 0) {
     }
     audio.crossOrigin = 'anonymous';  // re-arm viz even after a per-song CORS fallback
     audio.src = urlData;
+    _songTransAt = time;
     audio.volume = 0;
     await audio.play().catch(e => console.warn('Play error:', e));
     fadeTo(state.volume, 350);
@@ -4150,6 +4156,8 @@ function applyTheme(name) {
     _tColor2.setHex(sphereColors.c2);
     const themeColor = new THREE.Color(sphereColors.c2);
     applyEnvColor(themeColor);
+    _envTarget.copy(themeColor);
+    _envCurrent.copy(themeColor);
     updateLiquidAccent(themeColor);
   }
 }
