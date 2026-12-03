@@ -85,9 +85,8 @@ unit-tested in `test/audio-analysis.test.mjs`.
   the hat band so cymbals don't count) and hi-hats (8–15 kHz) are detected
   separately, and a beat clock (`TempoTracker`) estimates tempo and phase with
   a phase-locked loop. Kick → swell, glow and sparks; snare → the ring flashes
-  and the orb twists left/right; hats → a shimmer on the lines; every beat on
-  the grid → the ring swings like a metronome, the orbit rings tick and a
-  soft glow pulses, even through bars where the kick drops out. The tuner
+  and the glow lifts; hats → a faint glow lift; every beat on the grid → a
+  soft glow pulse, even through bars where the kick drops out. The tuner
   shows the detected BPM; 节奏联动 scales it (0 = off). On the 118 BPM lab
   track through real Web Audio: 117.9 BPM, 17/17 snares on beats 2 and 4 with
   no false hits, 67 hats for 67 eighth notes.
@@ -102,6 +101,13 @@ unit-tested in `test/audio-analysis.test.mjs`.
   accessible names for VoiceOver.
 
   ![Tuner, shortcuts and connection state](docs/media/ux-tuner-shortcuts-service.png)
+- **Calm motion.** One rule: only the kick moves the orb. It turns slowly at
+  a constant speed, breathes gently and swells once on each kick; the rings,
+  comets and halo swell with it. Snares, hats, mids, highs and the beat grid
+  change light (glow, ring flash) but never shape or position, and the camera
+  only drifts slowly. Top: before (11 motion sources); bottom: after.
+
+  ![Calm motion: before (top) and after (bottom)](docs/media/calm-motion.png)
 - **One coherent picture.** Every effect takes its colour from the cover or the
   orb and fades with the music: the current cover, heavily blurred, washes the
   scene as a faint ambient light (crossfading between songs, dimming when
