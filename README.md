@@ -126,6 +126,22 @@ unit-tested in `test/audio-analysis.test.mjs`.
   original drawing.)
 
   ![动漫 mode](docs/media/anime-mode.jpg)
+- **Count-in (full screen).** In immersive mode, the last three seconds
+  before singing starts (after the intro or any gap of 6 s or more) show a
+  3-2-1 with a closing ring; the edges darken and the camera moves in, and the
+  first line arrives with a soft bloom. The number pulses with the kick.
+- **Speed.** The `1×` button (or `[` / `]`, `\` to reset) plays at 0.75× to
+  1.5×. Visuals, beat clock and lyrics follow by themselves because they read
+  the speed-changed audio; the orb's own drift slows or quickens too. "音调跟着
+  速度变" switches between keeping the pitch and tape-style pitch change.
+- **Songs start faster.** NetEase quality levels are requested at the same
+  time instead of one after another (each refused level used to cost about
+  1.3 s), audio no longer waits for lyrics or cover details, the next song in
+  the queue and any song you hover are fetched ahead, and clicking another
+  song while one is loading switches straight to it.
+- **One world.** Sky, distance haze, hills and drifting dust take the orb's
+  colour (blended part-way from the old fixed purple), and a soft haze behind
+  the orb breathes with the bass and kick.
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.
