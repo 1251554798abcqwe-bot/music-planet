@@ -71,11 +71,16 @@ responsible for following the service's terms and local copyright rules.
 ```bash
 npm ci
 node scripts/audit-gate.mjs
-node --check main.js
+npm run check
+npm test
 ```
 
 GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs these installation,
-high-severity dependency-audit and syntax checks on every push and pull request.
+high-severity dependency-audit, syntax and unit-test checks on every push and
+pull request. The `node:test` suite covers the main-process helpers in
+`lib/main-helpers.js`: cookie redaction in API logs, the allow-list that only
+lets `http`/`https` links open in the system browser, and the API start-up
+wait loop.
 
 ## Dependencies
 
@@ -84,16 +89,15 @@ is pinned to `4.32.0` and staged at build time rather than listed as a runtime
 dependency, so the bundled API is reproducible and does not shift when upstream
 publishes a breaking change. The `predist` step also forces a
 `music-metadata@11.14.0` override to resolve a transitive version conflict during
-that staging install. The root dependency tree forces `brace-expansion@5.0.12`
-and `basic-ftp@6.2.3` to retain the patched releases required by the security
-audit.
+that staging install. The root dependency tree forces `brace-expansion@5.0.12`,
+`basic-ftp@6.2.3` and `tar@8.0.5` to retain the patched releases required by
+the security audit.
 
 `scripts/audit-gate.mjs` fails CI on any high or critical advisory except the
-reviewed exceptions recorded in that file. The only exception today is
-[GHSA-86w9-cpqp-85rv](https://github.com/advisories/GHSA-86w9-cpqp-85rv)
-(node-forge signature verification, no patched release yet): the bundled API
-uses node-forge only for RSA public-key encryption and never verifies
-signatures.
+reviewed exceptions recorded in that file. There are no exceptions today: the
+earlier node-forge exception
+([GHSA-86w9-cpqp-85rv](https://github.com/advisories/GHSA-86w9-cpqp-85rv)) was
+removed once node-forge 1.4.4 shipped a fix.
 
 ## License
 
