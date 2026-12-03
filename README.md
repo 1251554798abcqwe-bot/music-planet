@@ -142,6 +142,9 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **One world.** Sky, distance haze, hills and drifting dust take the orb's
   colour (blended part-way from the old fixed purple), and a soft haze behind
   the orb breathes with the bass and kick.
+- **Pronunciation line.** When NetEase has a romanisation for a song (for
+  example romaji for Japanese), it is shown under each lyric line and in full
+  screen, alongside the translation. `R` turns it on or off.
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.

@@ -563,6 +563,11 @@
     line-height: 1.45;
   }
   .lyric-line.active .lyric-trans { color: rgba(255,255,255,0.7); }
+  /* Pronunciation (romaji etc.) from NetEase, under the original line. R toggles it. */
+  .lyric-roma { display: block; font-size: 11px; line-height: 1.35; margin-top: 2px; color: rgba(255,255,255,0.3); letter-spacing: 0.02em; font-weight: 500; }
+  .lyric-line.active .lyric-roma { color: rgba(255,255,255,0.62); }
+  body.no-roma .lyric-roma, body.no-roma #immersive-lyrics .im-roma { display: none; }
+  #immersive-lyrics .im-roma { font-size: clamp(13px, 1.2vw, 19px); color: rgba(255,255,255,0.55); margin-top: 8px; font-weight: 500; letter-spacing: 0.03em; }
 
   /* Instrumental gap: three dots breathe and fill in over the gap */
   .lyric-interlude {
@@ -1755,6 +1760,7 @@
     <div class="row">恢复原速<span><kbd>\</kbd></span></div>
     <div class="row">静音<span><kbd>M</kbd></span></div>
     <div class="row">喜欢当前歌曲<span><kbd>L</kbd></span></div>
+    <div class="row">歌词音译（罗马音）开 / 关<span><kbd>R</kbd></span></div>
     <div class="row">搜索<span><kbd>⌘</kbd><kbd>F</kbd></span></div>
     <div class="row">显示这张表<span><kbd>?</kbd></span></div>
     <button class="close">知道了</button>
@@ -3239,6 +3245,7 @@ let time = 0;
 const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: [] };
 let _immBlend = 0;   // 0..1, eased in animate() for the camera move
 const playSpeed = { rate: 1, pitch: false, eased: 1 };
+if (localStorage.getItem('mp_roma') === '0') document.body.classList.add('no-roma');
 // Count-in: target set by tickImmersiveLyrics, eased in animate().
 const countIn = { target: 0, blend: 0, flash: 0, n: 0, on: false, focusOp: -1 };
 const clock = new THREE.Clock();
@@ -4283,7 +4290,7 @@ async function getLyric(id) {
   let data = null;
   try { data = await api(`/lyric/new?id=${id}`); } catch (_) { /* older API */ }
   if (!data?.lrc?.lyric && !data?.yrc?.lyric) data = await api(`/lyric?id=${id}`);
-  return { lrc: data.lrc?.lyric || '', tlyric: data.tlyric?.lyric || '', yrc: data.yrc?.lyric || '' };
+  return { lrc: data.lrc?.lyric || '', tlyric: data.tlyric?.lyric || '', yrc: data.yrc?.lyric || '', roma: data.romalrc?.lyric || '' };
 }
 
 // ===================================================================
@@ -4370,7 +4377,7 @@ function tickLyrics() {
   }
 }
 
-function renderLyrics(lines, transMap = new Map()) {
+function renderLyrics(lines, transMap = new Map(), romaMap = new Map()) {
   const wrap = document.getElementById('lyrics-wrap');
   lyricView.els = []; lyricView.wordEls = []; lyricView.interludes = [];
   lyricView.active = -2; lyricView.userOffset = 0;
@@ -4403,6 +4410,13 @@ function renderLyrics(lines, transMap = new Map()) {
       return span;
     });
     div.appendChild(textEl);
+    const roma = romaMap.get(i);
+    if (roma) {
+      const ro = document.createElement('span');
+      ro.className = 'lyric-roma';
+      ro.textContent = roma;
+      div.appendChild(ro);
+    }
     const trans = transMap.get(i);
     if (trans) {
       const tr = document.createElement('span');
@@ -4561,6 +4575,13 @@ function tickImmersiveLyrics(t) {
         return sp;
       });
       box.appendChild(cur);
+      const roma = lyricView.els[i]?.querySelector('.lyric-roma')?.textContent;
+      if (roma) {
+        const ro = document.createElement('div');
+        ro.className = 'im-roma';
+        ro.textContent = roma;
+        box.appendChild(ro);
+      }
       const trans = lyricView.els[i]?.querySelector('.lyric-trans')?.textContent;
       if (trans) {
         const tr = document.createElement('div');
@@ -4837,7 +4858,7 @@ async function playIndex(idx, _skipCount = 0) {
     const { lines } = buildLyrics(lyricStr);
     state.lyrics = lines;
     state.currentLyricIndex = -1;
-    renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')));
+    renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')), matchTranslations(lines, parseLRC(lyricStr.roma || '')));
     if (immersive.on) immersive.shownLine = -2;
   });
 
@@ -5454,6 +5475,13 @@ window.addEventListener('keydown', (e) => {
   if (e.target.matches('input, textarea')) return;
   if (e.key.toLowerCase() === 'm') { toggleMute(); return; }
   if (e.key.toLowerCase() === 'l') { toggleLike(); return; }
+  if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
+    const off = document.body.classList.toggle('no-roma');
+    localStorage.setItem('mp_roma', off ? '0' : '1');
+    showToast(off ? '音译：关' : '音译：开');
+    layoutLyrics();
+    return;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
     initAudio();
