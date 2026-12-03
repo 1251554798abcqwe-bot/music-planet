@@ -497,7 +497,49 @@
   .lyric-interlude i:nth-child(3) { animation-delay: 0.4s; }
   @keyframes lyricBreathe { 50% { translate: 0 -2px; } }
 
+  /* ── Immersive mode ─────────────────────────────────────────────────
+     Panels slide away, the planet takes the screen and the sung line is
+     shown large over it. The bottom bar comes back while the mouse moves. */
+  #left-panel, #right-panel, #bottom-bar {
+    transition: opacity 0.6s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body.immersive #left-panel  { opacity: 0; transform: translateX(-28px); pointer-events: none; }
+  body.immersive #right-panel { opacity: 0; transform: translateX(28px);  pointer-events: none; }
+  body.immersive #bottom-bar  { opacity: 0; transform: translateY(18px);  pointer-events: none; }
+  body.immersive.show-ui #bottom-bar { opacity: 1; transform: none; pointer-events: auto; }
+  body.immersive:not(.show-ui) { cursor: none; }
+
+  #immersive-lyrics {
+    position: fixed; left: 8vw; right: 8vw; bottom: 7vh;
+    text-align: center; pointer-events: none; z-index: 5;
+    opacity: 0; transition: opacity 0.8s ease;
+  }
+  body.immersive #immersive-lyrics { opacity: 1; }
+  #immersive-lyrics .im-cur {
+    font-size: clamp(26px, 3.4vw, 52px); font-weight: 800; line-height: 1.25;
+    letter-spacing: 0.01em;
+    filter: drop-shadow(0 2px 24px rgba(0,0,0,0.55)) drop-shadow(0 0 18px var(--accent-glow, rgba(122,44,255,0.35)));
+    animation: imIn 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #immersive-lyrics .im-cur .lw {
+    background-image: linear-gradient(90deg,
+      #fff calc(var(--p) * 115% - 15%), rgba(255,255,255,0.3) calc(var(--p) * 115%));
+  }
+  #immersive-lyrics .im-trans { font-size: clamp(14px, 1.3vw, 20px); color: rgba(255,255,255,0.62); margin-top: 10px; font-weight: 500; }
+  #immersive-lyrics .im-next { font-size: clamp(15px, 1.5vw, 22px); color: rgba(255,255,255,0.34); margin-top: 18px; font-weight: 600; }
+  @keyframes imIn { from { opacity: 0; transform: translateY(14px) scale(0.98); filter: blur(4px); } }
+
+  #immersive-title {
+    position: fixed; left: 40px; top: 34px; z-index: 5; pointer-events: none;
+    opacity: 0; transform: translateY(-6px);
+    transition: opacity 1s ease, transform 1s ease;
+  }
+  body.immersive #immersive-title.on { opacity: 1; transform: none; }
+  #immersive-title .t { font-size: 22px; font-weight: 800; color: #fff; }
+  #immersive-title .a { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(255,255,255,0.55); margin-top: 4px; }
+
   @media (prefers-reduced-motion: reduce) {
+    #immersive-lyrics .im-cur { animation: none; }
     .lyric-line, .lyric-interlude { transition: opacity 0.3s ease; }
     .lyric-interlude i { animation: none; }
   }
@@ -1386,6 +1428,9 @@
   </div>
 </div>
 
+<div id="immersive-lyrics" aria-live="polite"></div>
+<div id="immersive-title"><div class="t"></div><div class="a"></div></div>
+
 <!-- BOTTOM BAR -->
 <div class="panel" id="bottom-bar">
   <!-- Song info -->
@@ -1453,6 +1498,9 @@
     </div>
     <button class="ctrl-btn" id="btn-tuner" title="节奏调节器">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="7" cy="18" r="2.2" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <button class="ctrl-btn" id="btn-immersive" title="沉浸模式 (F)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
     </button>
     <button class="ctrl-btn" id="btn-visual" title="视觉模式">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14c2.5-5.2 5.2-5.2 8 0s5.5 5.2 8 0"/><path d="M4 10c2.5 5.2 5.2 5.2 8 0s5.5-5.2 8 0"/></svg>
@@ -2698,6 +2746,9 @@ function updateAudio(dt) {
 // ANIMATION LOOP
 // ===================================================================
 let time = 0;
+// Immersive-mode state lives here so the first animate() frame can read it.
+const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: [] };
+let _immBlend = 0;   // 0..1, eased in animate() for the camera move
 const clock = new THREE.Clock();
 
 // Reusable HSL scratch objects — avoids per-frame GC allocations
@@ -3352,9 +3403,11 @@ function animate() {
   }
 
   // Sway + beat zoom: sphere punches toward camera on each beat then springs back
-  camera.position.x = Math.sin(time * 0.23) * 0.09 + Math.sin(time * 0.67) * 0.035 + _sBass * Math.sin(time * 1.8) * 0.022 + Math.sin(time * 47.3) * _beatShake * 0.018;
+  // Immersive: ease in a slow, wider orbit and a slightly closer framing.
+  _immBlend += ((immersive.on ? 1 : 0) - _immBlend) * (1 - Math.exp(-delta / 0.9));
+  camera.position.x = Math.sin(time * 0.11) * 0.32 * _immBlend + Math.sin(time * 0.23) * 0.09 + Math.sin(time * 0.67) * 0.035 + _sBass * Math.sin(time * 1.8) * 0.022 + Math.sin(time * 47.3) * _beatShake * 0.018;
   camera.position.y = 1.2 + Math.cos(time * 0.29) * 0.055 + _sBass * 0.028 + Math.cos(time * 38.9) * _beatShake * 0.012;
-  camera.position.z = 4.2 - (spherePulse * 0.12 + _sBass * 0.04) * VIZ.camera;
+  camera.position.z = 4.2 - 0.3 * _immBlend - (spherePulse * 0.12 + _sBass * 0.04) * VIZ.camera;
   // Subtle bass-reactive lookAt — camera tilts very slightly toward sphere on heavy bass
   camera.lookAt(Math.sin(time * 0.17) * 0.03, -0.40 + _sBass * 0.06, -1.5);
   // Cinematic beat punch: briefly zoom in on beat, springs back as spherePulse decays
@@ -3570,6 +3623,7 @@ function renderLyricHighlight(activeIdx) {
 // Per-frame: karaoke fill of the sung line and the interlude dots. Cheap —
 // only the active line's words are touched.
 function tickLyrics() {
+  if (immersive.on) tickImmersiveLyrics(audio.currentTime);
   if (!state.lyrics.length || !lyricView.els.length) return;
   const t = audio.currentTime;
   syncLyrics();
@@ -3660,6 +3714,100 @@ document.getElementById('lyrics-wrap')?.addEventListener('wheel', (e) => {
   }, 2800);
 }, { passive: false });
 window.addEventListener('resize', () => layoutLyrics(true));
+
+// ===================================================================
+// IMMERSIVE MODE — F / button / double-click the planet; Esc leaves
+// ===================================================================
+// (immersive / _immBlend are declared before the animation loop starts)
+
+function showImmersiveTitle() {
+  const el = document.getElementById('immersive-title');
+  if (!el) return;
+  el.querySelector('.t').textContent = document.getElementById('bar-title')?.textContent || '';
+  el.querySelector('.a').textContent = document.getElementById('bar-artist')?.textContent || '';
+  el.classList.add('on');
+  clearTimeout(immersive.titleTimer);
+  immersive.titleTimer = setTimeout(() => el.classList.remove('on'), 4500);
+}
+
+function setImmersive(on) {
+  if (immersive.on === on) return;
+  immersive.on = on;
+  document.body.classList.toggle('immersive', on);
+  document.getElementById('btn-immersive')?.classList.toggle('active', on);
+  immersive.shownLine = -2;
+  if (on) {
+    showImmersiveTitle();
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  } else {
+    document.body.classList.remove('show-ui');
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  }
+}
+
+document.getElementById('btn-immersive')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setImmersive(!immersive.on);
+});
+document.getElementById('three-canvas')?.addEventListener('dblclick', () => setImmersive(!immersive.on));
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && immersive.on) setImmersive(false);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.target.matches?.('input, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key.toLowerCase() === 'f') { e.preventDefault(); setImmersive(!immersive.on); }
+  else if (e.key === 'Escape' && immersive.on) setImmersive(false);
+});
+// Moving the mouse brings the controls back for a moment.
+window.addEventListener('mousemove', () => {
+  if (!immersive.on) return;
+  document.body.classList.add('show-ui');
+  clearTimeout(immersive.uiTimer);
+  immersive.uiTimer = setTimeout(() => document.body.classList.remove('show-ui'), 2500);
+});
+
+// Large current line (+ translation and next line) over the planet.
+function tickImmersiveLyrics(t) {
+  const box = document.getElementById('immersive-lyrics');
+  if (!box || !immersive.on) return;
+  const i = state.lyrics.length ? activeLineIndex(state.lyrics, t) : -1;
+  if (i !== immersive.shownLine) {
+    immersive.shownLine = i;
+    box.innerHTML = '';
+    immersive.spans = [];
+    if (i >= 0) {
+      const line = state.lyrics[i];
+      const cur = document.createElement('div');
+      cur.className = 'im-cur';
+      immersive.spans = line.words.map(w => {
+        const sp = document.createElement('span');
+        sp.className = 'lw';
+        sp.textContent = w.text;
+        cur.appendChild(sp);
+        return sp;
+      });
+      box.appendChild(cur);
+      const trans = lyricView.els[i]?.querySelector('.lyric-trans')?.textContent;
+      if (trans) {
+        const tr = document.createElement('div');
+        tr.className = 'im-trans';
+        tr.textContent = trans;
+        box.appendChild(tr);
+      }
+      const next = state.lyrics[i + 1];
+      if (next && next.time - line.end < 6) {
+        const nx = document.createElement('div');
+        nx.className = 'im-next';
+        nx.textContent = next.text;
+        box.appendChild(nx);
+      }
+    }
+  }
+  if (i >= 0) {
+    const words = state.lyrics[i].words;
+    immersive.spans.forEach((sp, k) => sp.style.setProperty('--p', wordProgress(words[k], t).toFixed(3)));
+  }
+}
 
 // ===================================================================
 // PLAYLIST RENDER
@@ -3933,6 +4081,7 @@ async function playIndex(idx, _skipCount = 0) {
     audio.crossOrigin = 'anonymous';  // re-arm viz even after a per-song CORS fallback
     audio.src = urlData;
     _songTransAt = time;
+    if (immersive.on) { immersive.shownLine = -2; showImmersiveTitle(); }
     audio.volume = 0;
     await audio.play().catch(e => console.warn('Play error:', e));
     fadeTo(state.volume, 350);
