@@ -115,6 +115,17 @@ unit-tested in `test/audio-analysis.test.mjs`.
   keeps it moving with the bass line between kicks.
 
   ![Orb size over 5 s of a real song: before vs after](docs/media/motion-presence.png)
+- **动漫 mode.** A third visual mode (视觉模式 → 动漫) puts your own anime
+  picture in the centre instead of the orb: an image, GIF or short mp4/webm
+  loop, chosen with a click or dragged onto the window, and kept locally in
+  IndexedDB for next time (换图 swaps it). It follows the same motion rule as
+  the orb: it swells on each kick (up to +8%), floats slowly, and snares, hats
+  and the beat grid only brighten it. Its edges are feathered, a blurred copy
+  of the picture is its glow, petals drift past and gust on kicks, and a video
+  loop plays only while the music does. (The test picture below is an
+  original drawing.)
+
+  ![动漫 mode](docs/media/anime-mode.jpg)
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.
