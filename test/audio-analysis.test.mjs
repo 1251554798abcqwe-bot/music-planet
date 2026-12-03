@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AudioFeatures, BeatDetector, DelayLine, KickSwell,
-  bandBins, frameCoef, frameDecay, playbackDelay,
+  bandBins, logBandEdges, frameCoef, frameDecay, playbackDelay,
 } from '../app/audio-analysis.js';
 
 const SR = 48000, FFT = 2048, BINS = FFT / 2, BIN_HZ = SR / FFT;
@@ -126,4 +126,28 @@ test('playback delay uses output + base latency plus the user offset', () => {
   assert.equal(playbackDelay({}, 0), 0);
   assert.equal(playbackDelay(null, 900), 0.5);
   assert.equal(playbackDelay({ outputLatency: 0 }, -200), 0);
+});
+
+test('log bands cover the range in order, each with at least one bin', () => {
+  const edges = logBandEdges(SR, FFT, 48, 40, 14000);
+  assert.equal(edges.length, 48);
+  for (let i = 0; i < edges.length; i++) {
+    assert.ok(edges[i][1] > edges[i][0], `band ${i} empty`);
+    if (i) assert.equal(edges[i][0], edges[i - 1][1], 'bands are contiguous');
+  }
+  assert.ok(edges[0][0] * BIN_HZ <= 40 + BIN_HZ);
+  assert.ok(Math.abs(edges[47][1] * BIN_HZ - 14000) < 2 * BIN_HZ);
+});
+
+test('spectrum bands light up where the energy is', () => {
+  const f = new AudioFeatures(SR, FFT);
+  const s = new Uint8Array(BINS);
+  for (let i = binOf(60); i <= binOf(90); i++) s[i] = 240; // bass tone only
+  for (let n = 0; n < 30; n++) f.update(s, s, 1 / 60);
+  const snap = f.snapshot();
+  assert.equal(snap.spectrum.length, 48);
+  assert.ok(snap.spectrum[2] > 0.5, `low band ${snap.spectrum[2]}`);
+  assert.ok(snap.spectrum[40] < 0.01, `high band ${snap.spectrum[40]}`);
+  snap.spectrum[0] = 99; // snapshot is a copy
+  assert.notEqual(f.spectrum[0], 99);
 });
