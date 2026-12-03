@@ -1818,6 +1818,8 @@
      the Web Audio graph and the analyser reads all-zero — music plays but every
      visualization goes deaf. NetEase CDN sends ACAO:* so this is safe. -->
 <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
+<!-- Second deck: the next song starts here so two songs can overlap (see app/crossfade.js). -->
+<audio id="audio-b" preload="auto" crossorigin="anonymous"></audio>
 
 <script type="module">
 // ===================================================================
@@ -1831,6 +1833,7 @@ import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
 import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes, countdownAt } from './lyrics.js';
 import { extractPalette } from './palette.js';
 import { bestOf, UrlCache } from './song-loader.js';
+import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP } from './crossfade.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES } from './anime-stage.js';
 import { AudioFeatures, BeatDetector, TempoTracker, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
@@ -3154,7 +3157,19 @@ function updateSparks(dt) {
 // ===================================================================
 // WEB AUDIO API
 // ===================================================================
-const audio = document.getElementById('audio');
+// Two decks. `audio` is always the deck playing the CURRENT song (and always
+// carries id="audio"); `audioStandby` is where the next song starts.
+let audio = document.getElementById('audio');
+let audioStandby = document.getElementById('audio-b');
+const DECKS = [audio, audioStandby];
+const deckGain = new Map();   // element → GainNode (once the audio graph exists)
+let _startInFlight = 0;        // token of a song that is loading/starting, else 0
+let _autoAdvancedFor = '';     // src of the song whose follow-up has already been started
+let _preloadedFor = '';        // src of the song whose follow-up is already buffered on the standby deck
+// Listen on both decks, but only act on the one playing the current song.
+function onDeck(type, fn) {
+  for (const el of DECKS) el.addEventListener(type, (e) => { if (e.target === audio) fn(e); });
+}
 let audioCtx = null;
 let analyser = null;
 let dataArray = null;
@@ -3174,7 +3189,15 @@ function initAudio() {
   if (audioConnected) return;
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    sourceNode = audioCtx.createMediaElementSource(audio);
+    // deck → fade gain → mix; fades are scheduled on the gains (sample-accurate),
+    // while each element's own volume stays at the listener's volume setting.
+    sourceNode = audioCtx.createGain();
+    for (const el of DECKS) {
+      const g = audioCtx.createGain();
+      audioCtx.createMediaElementSource(el).connect(g);
+      g.connect(sourceNode);
+      deckGain.set(el, g);
+    }
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0.82;
@@ -3301,6 +3324,7 @@ const VIZ_DEFAULTS = {
   sens:      1,    // 鼓点灵敏度 — higher = more beats detected
   camera:    1,    // 镜头晃动
   scene:     1,    // 环境联动 — rings/comets/nebula/halo strike coupling
+  xfade:     5,    // 歌曲衔接 — seconds two songs overlap at the end (0 = no overlap, no gap)
 };
 const VIZ = Object.assign({}, VIZ_DEFAULTS, (() => {
   try { return JSON.parse(localStorage.getItem('mp_viz') || '{}'); } catch { return {}; }
@@ -3651,6 +3675,9 @@ window.__nebulaDebug = {
   get scale() { return _dbg.scale; }, get swell() { return _dbg.swell; },
   get bass() { return _dbg.bass; }, get kicks() { return _dbg.kicks; },
   get bpm() { return tempo.bpm; },
+  get level() { return audioLevel; },
+  // Both decks: which is current, where it is, and its fade gain right now.
+  get decks() { return DECKS.map(el => ({ current: el === audio, playing: !el.paused && !el.ended, t: +el.currentTime.toFixed(2), gain: +(deckGain.get(el)?.gain.value ?? el._level ?? 1).toFixed(3) })); },
 };
 function animate() {
   requestAnimationFrame(animate);
@@ -4110,6 +4137,7 @@ function animate() {
   backGlowMat.opacity = audio.paused ? 0.03 : Math.min(0.14, 0.025 + _sBass * 0.025 + kickSwell.value * 0.25);
   backGlow.scale.setScalar(6 * (1 + kickSwell.value * 0.4));
   backGlow.visible = !anime.active;
+  maybeAutoAdvance();
   updateAnime(delta, time, { ring, bassPulse: _bassPulse, breathe: _breathe, time,
     beatFlash, snare: snareHit * VIZ.groove, hat: hatHit * VIZ.groove, grid: gridPulse * VIZ.groove, energy: _sAudio });
   if (anime.active) specRing.visible = false;
@@ -4777,6 +4805,38 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideContextM
 // switches straight to it (the old lock ignored the click).
 let _playToken = 0;
 
+// ── Deck fades ────────────────────────────────────────────────────
+const _deckTimers = new Map();   // element → { fade, stop }
+function setDeckLevel(el, v) {
+  const g = deckGain.get(el);
+  const t = _deckTimers.get(el); if (t) { clearInterval(t.fade); clearTimeout(t.stop); _deckTimers.delete(el); }
+  if (g) { g.gain.cancelScheduledValues(audioCtx.currentTime); g.gain.setValueAtTime(v, audioCtx.currentTime); el.volume = state.volume; }
+  else el.volume = state.volume * v;
+  el._level = v;
+}
+// Equal-power fade of one deck to `to` (0..1) over `secs`; resolves when done.
+function fadeDeck(el, to, secs) {
+  // Start from where the deck actually is (an interrupted fade is mid-way).
+  const live = deckGain.get(el);
+  const from = live ? live.gain.value : (el._level ?? 1);
+  setDeckLevel(el, from);
+  secs = Math.max(0.02, secs);
+  const g = deckGain.get(el), entry = {};
+  if (g) {
+    g.gain.setValueCurveAtTime(fadeCurve(from, to), audioCtx.currentTime + 0.005, secs);
+  } else {
+    // No audio graph (visuals unavailable): fade the element volume instead.
+    const curve = fadeCurve(from, to, Math.max(8, Math.round(secs * 30))); let i = 0;
+    entry.fade = setInterval(() => { el.volume = state.volume * curve[Math.min(++i, curve.length - 1)]; if (i >= curve.length - 1) clearInterval(entry.fade); }, secs * 1000 / curve.length);
+  }
+  el._level = to;
+  return new Promise(resolve => { entry.stop = setTimeout(resolve, secs * 1000 + 30); _deckTimers.set(el, entry); });
+}
+function stopDeck(el) {
+  setDeckLevel(el, 0);
+  el.pause();
+}
+
 function showSongArt(artUrl) {
   const barArt = document.getElementById('bar-art');
   const barArtPlaceholder = document.getElementById('bar-art-placeholder');
@@ -4809,9 +4869,11 @@ function setMediaSession(song, artistStr, album, artUrl) {
   });
 }
 
-async function playIndex(idx, _skipCount = 0) {
+async function playIndex(idx, _skipCount = 0, opts = {}) {
   if (idx < 0 || idx >= state.playlist.length) return;
   const token = ++_playToken;
+  _startInFlight = token;
+  let started = false, pendingLyrics = null;
   const current = () => token === _playToken;
 
   state.currentIndex = idx;
@@ -4853,52 +4915,84 @@ async function playIndex(idx, _skipCount = 0) {
     setMediaSession(song, artistStr, detail.al?.name || song.al?.name, artUrl);
   });
   // Lyrics: shown as soon as they arrive, usually before the first line is sung.
+  // (Held until the new song is the one on `audio`, so its lines are never
+  // matched against the outgoing song's clock during a blend.)
   lyricP.then(lyricStr => {
     if (!current()) return;
-    const { lines } = buildLyrics(lyricStr);
-    state.lyrics = lines;
-    state.currentLyricIndex = -1;
-    renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')), matchTranslations(lines, parseLRC(lyricStr.roma || '')));
-    if (immersive.on) immersive.shownLine = -2;
+    const show = () => {
+      const { lines } = buildLyrics(lyricStr);
+      state.lyrics = lines;
+      state.currentLyricIndex = -1;
+      renderLyrics(lines, matchTranslations(lines, parseLRC(lyricStr.tlyric || '')), matchTranslations(lines, parseLRC(lyricStr.roma || '')));
+      if (immersive.on) immersive.shownLine = -2;
+    };
+    if (started) show(); else pendingLyrics = show;
   });
 
   try {
-    // Fade the old song out while the new link is being fetched.
     initAudio();
-    const fadeP = (!audio.paused && audio.currentTime > 0) ? fadeTo(0, 220) : null;
     const urlData = await urlP;
     if (!current()) return;
 
     if (!urlData) {
       songUrlCache.drop(songId);
-      if (fadeP) { await fadeP; if (current()) audio.pause(); }
       // Stop cascading if we've skipped several unplayable songs in a row.
-      if (_skipCount >= 4) { showToast('连续多首无法播放，已停止'); return; }
+      if (_skipCount >= 4) { showToast('连续多首无法播放，已停止'); if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); }); return; }
       showToast(`"${song.name}" 无版权/需VIP，已跳过`);
       const next = idx + 1;
-      if (next < state.playlist.length) playIndex(next, _skipCount + 1);
+      if (next < state.playlist.length) playIndex(next, _skipCount + 1, opts);
+      else if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); });
       return;
     }
-    if (fadeP) { await fadeP; if (!current()) return; }
+
+    // Start the new song on the standby deck, silent, while the old one keeps playing.
+    const incoming = audioStandby, outgoing = audio;
+    setDeckLevel(incoming, 0);
+    incoming.crossOrigin = 'anonymous';  // re-arm viz even after a per-song CORS fallback
+    if (incoming.src !== urlData) incoming.src = urlData;   // already buffered when preloaded
+    else if (incoming.currentTime > 0) incoming.currentTime = 0;
+    incoming.defaultPlaybackRate = incoming.playbackRate = playSpeed.rate;
+    incoming.preservesPitch = !playSpeed.pitch;
+    let playErr = null;
+    await incoming.play().catch(e => { playErr = e; });
+    if (!current()) { if (incoming === audioStandby) stopDeck(incoming); return; }
+    if (playErr) throw playErr;
+
+    // Swap: the new song becomes `audio` (and takes the id, so anything that
+    // looks the element up by id keeps finding the current song).
+    const wasPlaying = !outgoing.paused && !outgoing.ended && outgoing.currentTime > 0;
+    audio = incoming; audioStandby = outgoing;
+    outgoing.id = 'audio-b'; incoming.id = 'audio';
+    started = true;
+    _startInFlight = 0;
+    _corsRetriedSrc = '';
+
+    // Blend: equal-power, the same length both ways.
+    const overlap = wasPlaying ? Math.max(0.05, opts.overlap ?? MANUAL_OVERLAP) : 0;
+    fadeDeck(incoming, 1, wasPlaying ? overlap : 0.3);
+    if (wasPlaying) fadeDeck(outgoing, 0, overlap).then(() => { if (audioStandby === outgoing) stopDeck(outgoing); });
+    else stopDeck(outgoing);
 
     updateLikeUI();
-    audio.crossOrigin = 'anonymous';  // re-arm viz even after a per-song CORS fallback
-    audio.src = urlData;
     showQualityBadge();
     maybeShowFirstRunHint();
+    syncPlayUI();
     _songTransAt = time;
+    if (pendingLyrics) { pendingLyrics(); pendingLyrics = null; }
     if (immersive.on) { immersive.shownLine = -2; showImmersiveTitle(); }
-    audio.volume = 0;
-    await audio.play().catch(e => { if (current()) console.warn('Play error:', e); });
-    if (!current()) return;
-    fadeTo(state.volume, 350);
     addToHistory(song);
     // Warm the next song so it starts at once.
     if (!state.shuffle && idx + 1 < state.playlist.length) prefetchSong(state.playlist[idx + 1]);
   } catch (err) {
     if (!current()) return;
-    showToast('这首歌没能加载出来，请稍后再试');
     console.error(err);
+    // The audio itself failed to load: move on, as a mid-song error does.
+    if (_skipCount < 4 && idx + 1 < state.playlist.length) {
+      showToast('这首歌没能加载出来，跳到下一首');
+      setTimeout(() => { if (current()) playIndex(idx + 1, _skipCount + 1); }, 800);
+    } else showToast('这首歌没能加载出来，请稍后再试');
+  } finally {
+    if (_startInFlight === token) _startInFlight = 0;
   }
 }
 
@@ -4915,7 +5009,7 @@ document.addEventListener('mouseover', (e) => {
 // ===================================================================
 // AUDIO EVENTS
 // ===================================================================
-audio.addEventListener('timeupdate', () => {
+onDeck('timeupdate', () => {
   syncLyrics();
   const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
   const pct = dur > 0 ? (audio.currentTime / dur) * 100 : 0;
@@ -4924,25 +5018,65 @@ audio.addEventListener('timeupdate', () => {
   document.getElementById('time-total').textContent = dur > 0 ? formatTime(dur) : '--:--';
 });
 
-audio.addEventListener('play', () => {
-  document.getElementById('icon-play').style.display = 'none';
-  document.getElementById('icon-pause').style.display = '';
-  document.body.classList.add('body-playing');
+function syncPlayUI() {
+  const playing = !audio.paused;
+  document.getElementById('icon-play').style.display = playing ? 'none' : '';
+  document.getElementById('icon-pause').style.display = playing ? '' : 'none';
+  document.body.classList.toggle('body-playing', playing);
+}
+onDeck('play', () => {
+  syncPlayUI();
   if (audioCtx?.state === 'suspended') audioCtx.resume();
 });
 
-audio.addEventListener('pause', () => {
-  document.getElementById('icon-play').style.display = '';
-  document.getElementById('icon-pause').style.display = 'none';
-  document.body.classList.remove('body-playing');
+onDeck('pause', () => {
+  syncPlayUI();
+  // Pausing during a blend stops the outgoing tail too.
+  if (!audioStandby.paused && !audio.ended) stopDeck(audioStandby);
 });
 
-audio.addEventListener('ended', () => {
+// Start the next song a little before this one ends, so the two overlap
+// (or, with 歌曲衔接 at 0, so there is no silence between them).
+function maybeAutoAdvance() {
+  if (!audio.src || _autoAdvancedFor === audio.src || _startInFlight) return;
+  const hasNext = state.playlist.length > 0 && (state.shuffle || state.repeat === 1 || state.currentIndex < state.playlist.length - 1);
+  const overlap = autoAdvanceNow({
+    paused: audio.paused, duration: audio.duration, currentTime: audio.currentTime, rate: audio.playbackRate,
+    overlap: VIZ.xfade, repeatOne: state.repeat === 2, hasNext, alreadyFor: false,
+  });
+  if (!overlap) {
+    // ~15 s before the end, buffer the next song on the standby deck so it can
+    // start the instant it is needed (in-order play; shuffle picks at the end).
+    const left = (audio.duration - audio.currentTime) / (audio.playbackRate || 1);
+    const nextSong = !state.shuffle && state.repeat !== 2 ? state.playlist[state.currentIndex + 1] : null;
+    if (nextSong && !audio.paused && left < 15 && left > 0 && _preloadedFor !== audio.src && audioStandby.paused) {
+      const forSrc = _preloadedFor = audio.src;
+      loadSongUrl(nextSong.id).then(r => {
+        if (!r || audio.src !== forSrc || !audioStandby.paused || _startInFlight) return;
+        setDeckLevel(audioStandby, 0);
+        audioStandby.crossOrigin = 'anonymous';
+        audioStandby.src = r.url;
+        audioStandby.load();
+      });
+    }
+    return;
+  }
+  _autoAdvancedFor = audio.src;
+  let next = getNextIndex();
+  if (next === -1 && state.repeat === 1) next = 0;
+  if (next !== -1) playIndex(next, 0, { overlap });
+}
+onDeck('timeupdate', maybeAutoAdvance);   // also runs each frame in animate()
+
+onDeck('ended', () => {
   if (state.repeat === 2) {
     audio.currentTime = 0;
     audio.play().catch(() => {});
     return;
   }
+  // The overlap path normally got here first; this is the fallback (for
+  // example when the next song's link was slow to arrive).
+  if (_startInFlight) return;
   const next = getNextIndex();
   if (next !== -1) playIndex(next);
   else if (state.repeat === 1) playIndex(0);
@@ -4951,7 +5085,7 @@ audio.addEventListener('ended', () => {
 // If a CDN host ever rejects the CORS media request (crossorigin attr), retry
 // the same source once without it — playback beats visualization.
 let _corsRetriedSrc = '';
-audio.addEventListener('error', () => {
+onDeck('error', () => {
   if (audio.crossOrigin && audio.src && _corsRetriedSrc !== audio.src) {
     _corsRetriedSrc = audio.src;
     const src = audio.src;
@@ -4970,7 +5104,7 @@ audio.addEventListener('error', () => {
 
 // Save position when pausing / quitting — previously only the 5s interval while
 // playing saved it, so "pause → quit" lost up to the whole last session.
-audio.addEventListener('pause', saveResume);
+onDeck('pause', saveResume);
 window.addEventListener('beforeunload', saveResume);
 
 // ── System media controls (media keys, AirPods, macOS Now Playing) ──
@@ -4985,7 +5119,7 @@ if ('mediaSession' in navigator) {
   });
   // Keep the system progress bar in sync (throttled)
   let _msLast = 0;
-  audio.addEventListener('timeupdate', () => {
+  onDeck('timeupdate', () => {
     const now = performance.now();
     if (now - _msLast < 1000 || !isFinite(audio.duration) || !audio.duration) return;
     _msLast = now;
@@ -5183,6 +5317,8 @@ const TUNER_ROWS = [
   { key: 'glow',      label: '辉光强度', hint: '霓虹辉光；Mac 发热或卡顿时先调低这一项', min: 0, max: 2, step: 0.05 },
   { key: 'spectrum',  label: '频谱光环', hint: '星球外的频谱条，低音在下、高音在上', min: 0, max: 2, step: 0.05 },
   { key: 'sparks',    label: '鼓点火花', hint: '重拍时从星球表面迸出的火花', min: 0, max: 2, step: 0.05 },
+  { group: '播放' },
+  { key: 'xfade',     label: '歌曲衔接', hint: '一首歌快结束时，下一首提前进来、两首重叠的秒数；0 = 不重叠但也不留空白', min: 0, max: 12, step: 1, fmt: v => (v > 0 ? v + ' 秒' : '无缝') },
   { group: '环境' },
   { key: 'scene',     label: '环境联动', hint: '轨道环、彗星、星云跟着星球一起膨胀的程度', min: 0, max: 2, step: 0.05 },
 ];
@@ -5192,7 +5328,7 @@ const VIZ_PRESETS = {
   standard: {},
   intense:  { beat: 1.5, ring: 1.5, groove: 1.6, spike: 1.4, radius: 1.2, glow: 1.4, spectrum: 1.5, sparks: 1.8, camera: 1.4, scene: 1.4, sens: 1.15 },
 };
-function presetValues(name) { return Object.assign({}, VIZ_DEFAULTS, VIZ_PRESETS[name], { syncMs: VIZ.syncMs }); }
+function presetValues(name) { return Object.assign({}, VIZ_DEFAULTS, VIZ_PRESETS[name], { syncMs: VIZ.syncMs, xfade: VIZ.xfade }); }
 function markActivePreset() {
   document.querySelectorAll('.tuner-presets button').forEach(btn => {
     const want = presetValues(btn.dataset.preset);
@@ -5330,8 +5466,10 @@ function applySpeed(rate, { silent = false, pitch = playSpeed.pitch } = {}) {
   playSpeed.rate = clampSpeed(rate);
   playSpeed.pitch = !!pitch;
   // defaultPlaybackRate keeps the speed when the next song loads.
-  audio.defaultPlaybackRate = audio.playbackRate = playSpeed.rate;
-  audio.preservesPitch = !playSpeed.pitch;
+  for (const el of DECKS) {
+    el.defaultPlaybackRate = el.playbackRate = playSpeed.rate;
+    el.preservesPitch = !playSpeed.pitch;
+  }
   const btn = document.getElementById('btn-speed');
   btn.textContent = speedLabel(playSpeed.rate);
   btn.classList.toggle('active', playSpeed.rate !== 1);
