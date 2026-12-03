@@ -51,6 +51,49 @@
     display: none;
   }
 
+  /* === AMBIENT COVER LIGHT ===
+     The current album cover, heavily blurred, washes the scene in its colours
+     (screen blend, low opacity, kept off the centre so the planet stays clean).
+     Two layers crossfade on song change; a very slow drift keeps it alive. */
+  #ambient-art {
+    position: fixed; inset: -12%;
+    z-index: 1; pointer-events: none;
+    mix-blend-mode: screen;
+    opacity: 0.12;
+    transition: opacity 0.35s ease;
+    -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, rgba(0,0,0,0.35) 0%, #000 72%);
+            mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, rgba(0,0,0,0.35) 0%, #000 72%);
+  }
+  #ambient-art .amb {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center;
+    filter: blur(90px) saturate(1.5);
+    opacity: 0; transition: opacity 1.8s ease;
+    animation: ambDrift 80s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+  #ambient-art .amb.on { opacity: 1; }
+  @keyframes ambDrift {
+    0%, 100% { transform: scale(1.12) rotate(0deg) translate(0, 0); }
+    50%      { transform: scale(1.24) rotate(7deg) translate(2%, -1.5%); }
+  }
+
+  /* === FILM GRAIN === very fine, barely there — adds texture, not noise */
+  #film-grain {
+    position: fixed; inset: -50%;
+    z-index: 3; pointer-events: none;
+    opacity: 0.045; mix-blend-mode: overlay;
+    animation: grainShift 0.9s steps(6) infinite;
+  }
+  @keyframes grainShift {
+    0% { transform: translate(0, 0); }      17% { transform: translate(-6%, 4%); }
+    33% { transform: translate(5%, -7%); }  50% { transform: translate(-3%, 8%); }
+    67% { transform: translate(7%, 2%); }   83% { transform: translate(-8%, -4%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #film-grain, #ambient-art .amb { animation: none; }
+  }
+
   /* === BACKGROUND VIGNETTE === */
   #bg-gradient {
     position: fixed;
@@ -1411,7 +1454,9 @@
 
 <canvas id="three-canvas"></canvas>
 <canvas id="liquid-canvas"></canvas>
+<div id="ambient-art" aria-hidden="true"><div class="amb"></div><div class="amb"></div></div>
 <div id="bg-gradient"></div>
+<div id="film-grain" aria-hidden="true"></div>
 
 <!-- LEFT PANEL -->
 <div class="panel" id="left-panel">
@@ -2760,6 +2805,52 @@ function spawnShockwave(secondary = false) {
 }
 
 // ===================================================================
+// AMBIENT COVER LIGHT + FILM GRAIN
+// ===================================================================
+const ambientLayers = [...document.querySelectorAll('#ambient-art .amb')];
+let ambientFront = 0, ambientUrl = '';
+function setAmbientArt(url) {
+  if (!ambientLayers.length || url === ambientUrl) return;
+  ambientUrl = url;
+  const next = ambientLayers[1 - ambientFront];
+  const show = () => {
+    next.style.backgroundImage = url ? `url("${url}")` : 'none';
+    next.classList.toggle('on', !!url);
+    ambientLayers[ambientFront].classList.remove('on');
+    ambientFront = 1 - ambientFront;
+  };
+  if (!url) return show();
+  const img = new Image();            // crossfade only once the image is ready
+  img.onload = show;
+  img.onerror = () => {};
+  img.src = url;
+}
+(function makeGrain() {
+  const el = document.getElementById('film-grain');
+  if (!el) return;
+  const c = document.createElement('canvas');
+  c.width = c.height = 160;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(160, 160);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = Math.random() * 255;
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+    img.data[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  el.style.backgroundImage = `url(${c.toDataURL()})`;
+})();
+let _ambFrame = 0;
+function updateAmbient() {
+  if (++_ambFrame % 3) return;
+  const el = document.getElementById('ambient-art');
+  if (!el) return;
+  // Breathes a little with the bass and kicks; dims when paused.
+  const target = audio.paused ? 0.06 : 0.1 + _sBass * 0.07 + beatFlash * 0.05;
+  el.style.opacity = target.toFixed(3);
+}
+
+// ===================================================================
 // SPECTRUM RING + BEAT SPARKS
 // ===================================================================
 // A ring of glowing bars around the orb, mirrored left/right: bass at the
@@ -2768,8 +2859,23 @@ function spawnShockwave(secondary = false) {
 const SPEC_BANDS = 48;
 const specRing = new THREE.InstancedMesh(
   new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0),   // grows outward from its base
-  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85,
-    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+  // Bars fade towards their tips so the ring reads as light, not as hard ticks.
+  new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(0xffffff) }, uOpacity: { value: 0 } },
+    vertexShader: `
+      varying float vT;
+      void main() {
+        vT = uv.y;
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor; uniform float uOpacity; varying float vT;
+      void main() {
+        float a = uOpacity * pow(1.0 - vT * 0.92, 1.1) * smoothstep(0.0, 0.08, vT + 0.02);
+        gl_FragColor = vec4(uColor * a, a);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  }),
   SPEC_BANDS * 2,
 );
 specRing.frustumCulled = false;
@@ -2779,9 +2885,12 @@ const _specM = new THREE.Matrix4(), _specQ = new THREE.Quaternion(), _specS = ne
 const _specAxis = new THREE.Vector3(0, 0, 1);
 const _specColor = new THREE.Color();
 
-function updateSpectrumRing(levels, orbScale) {
+let _ringVis = 0;   // 0..1: ring fades in with the music, out when paused or quiet
+function updateSpectrumRing(levels, orbScale, dt) {
   const amount = VIZ.spectrum;
-  specRing.visible = amount > 0 && !!levels;
+  const want = amount > 0 && levels && !audio.paused ? Math.min(1, 0.5 + _sAudio * 1.6) : 0;
+  _ringVis += (want - _ringVis) * (1 - Math.exp(-dt / 0.8));
+  specRing.visible = _ringVis > 0.01;
   if (!specRing.visible) return;
   specRing.position.copy(sphere.position);
   specRing.quaternion.copy(camera.quaternion);
@@ -2795,14 +2904,16 @@ function updateSpectrumRing(levels, orbScale) {
     const len = 0.015 + v * 0.42 * amount;
     _specQ.setFromAxisAngle(_specAxis, angle - Math.PI / 2);
     _specP.set(Math.cos(angle) * r0, Math.sin(angle) * r0, 0);
-    _specS.set(0.011 * (1 + snareHit * 0.9), len * (1 + snareHit * 0.35), 1);
+    _specS.set(0.013 * (1 + snareHit * 0.8), len * (1 + snareHit * 0.3), 1);
     _specM.compose(_specP, _specQ, _specS);
     specRing.setMatrixAt(k, _specM);
   }
   specRing.instanceMatrix.needsUpdate = true;
-  _specColor.copy(_envCurrent).offsetHSL(0, 0, 0.18);
-  specRing.material.color.copy(_specColor);
-  specRing.material.opacity = Math.min(1, 0.55 + _sAudio * 0.4 + snareHit * 0.45 + gridPulse * 0.2);
+  // Blend the cover's second colour with the orb's line colour so the ring
+  // belongs to the planet rather than sitting on top of it.
+  _specColor.copy(_envCurrent).lerp(sphereMat.uniforms.uColor2.value, 0.4).offsetHSL(0, 0.0, 0.22);
+  specRing.material.uniforms.uColor.value.copy(_specColor);
+  specRing.material.uniforms.uOpacity.value = Math.min(1.2, (0.95 + snareHit * 0.4 + gridPulse * 0.15) * _ringVis);
 }
 
 const MAX_SPARKS = 360;
@@ -2815,7 +2926,7 @@ const sparkVel = new Float32Array(MAX_SPARKS * 3);
 const sparkLife = new Float32Array(MAX_SPARKS);
 let sparkNext = 0;
 const sparkMat = new THREE.ShaderMaterial({
-  uniforms: { uColor: { value: new THREE.Color(0xffffff) }, uSize: { value: 44.0 } },
+  uniforms: { uColor: { value: new THREE.Color(0xffffff) }, uSize: { value: 34.0 } },
   vertexShader: `
     attribute float alpha; varying float vA; uniform float uSize;
     void main() {
@@ -2839,7 +2950,8 @@ sparks.renderOrder = 3;
 scene.add(sparks);
 
 function burstSparks(strength, orbScale) {
-  const n = Math.round((14 + strength * 22) * VIZ.sparks);
+  if (audio.paused) return;
+  const n = Math.round((8 + strength * 12) * VIZ.sparks);
   for (let j = 0; j < n; j++) {
     const i = sparkNext; sparkNext = (sparkNext + 1) % MAX_SPARKS;
     // Random point on the orb surface, flying outward with a little tangential spin.
@@ -2849,7 +2961,7 @@ function burstSparks(strength, orbScale) {
     sparkPos[i * 3] = sphere.position.x + nx * r;
     sparkPos[i * 3 + 1] = sphere.position.y + ny * r;
     sparkPos[i * 3 + 2] = sphere.position.z + nz * r;
-    const sp = 0.9 + Math.random() * 1.4 * (0.6 + strength * 0.4);
+    const sp = 0.55 + Math.random() * 0.9 * (0.6 + strength * 0.4);
     sparkVel[i * 3] = nx * sp - nz * 0.3;
     sparkVel[i * 3 + 1] = ny * sp;
     sparkVel[i * 3 + 2] = nz * sp + nx * 0.3;
@@ -3375,7 +3487,8 @@ function animate() {
   const _inhale = _sinceTrans >= 0 && _sinceTrans < 0.55 ? Math.sin(Math.PI * _sinceTrans / 0.55) * 0.07 : 0;
   const sScale = Math.max(0.86, Math.min(1.0 + _breathe * 0.45 + bandRadial + ring - _inhale, 1.12));
   sphere.scale.set(sScale, sScale, sScale);
-  updateSpectrumRing(spectrumLevels, sScale);
+  updateSpectrumRing(spectrumLevels, sScale, delta);
+  updateAmbient();
   updateSparks(delta);
 
   // Per-band smoothing — brief targets: bass 0.055/frame, mid 0.04/frame, treble 0.025/frame at 60fps
@@ -4364,8 +4477,10 @@ async function playIndex(idx, _skipCount = 0) {
       rightArt.style.display = 'block';
       rightPlaceholder.style.display = 'none';
       extractAccentColor(artUrl + '?param=50y50', applyAccentColor);
+      setAmbientArt(artUrl + '?param=200y200');
     } else {
       barArt.src = '';
+      setAmbientArt('');
       barArt.style.display = 'none';
       if (barArtPlaceholder) barArtPlaceholder.style.display = 'flex';
       rightArt.style.display = 'none';
