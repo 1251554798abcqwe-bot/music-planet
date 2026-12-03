@@ -145,6 +145,13 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Pronunciation line.** When NetEase has a romanisation for a song (for
   example romaji for Japanese), it is shown under each lyric line and in full
   screen, alongside the translation. `R` turns it on or off.
+- **Songs overlap.** Two audio decks share one Web Audio graph. A few seconds
+  before a song ends (节奏调节器 → 歌曲衔接, 0–12 s, default 5) the next one
+  starts on the other deck and the two blend on equal-power curves, so the
+  loudness stays level. At 0 there is no overlap and no silence either: the
+  next song is buffered on the standby deck about 15 s ahead and starts as the
+  last one ends. Picking another song by hand blends over 0.7 s instead of
+  fading to silence first. Pausing during a blend stops both.
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.
