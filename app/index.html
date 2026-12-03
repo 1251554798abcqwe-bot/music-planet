@@ -1510,6 +1510,8 @@
 // Vendored locally — a CDN import here meant the packaged app was fully
 // broken offline (this module holds ALL app logic, not just the visuals).
 import * as THREE from './vendor/three.module.js';
+import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
+import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
 import { AudioFeatures, BeatDetector, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
 
 // ===================================================================
@@ -1535,11 +1537,52 @@ const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerH
 camera.position.set(0, 1.2, 4.2);
 camera.lookAt(0, 0.0, -1.5);
 
+// ── Real bloom (additive overlay) ─────────────────────────────────────
+// The scene is still drawn straight to the screen exactly as before: its custom
+// shaders write display-ready colour, so a full post-processing chain (which
+// re-encodes everything as linear → sRGB) would lift the dark sky. Instead a
+// half-resolution copy of the scene feeds UnrealBloomPass, and only the glow
+// is added on top. Strength rides the bass and beat in animate().
+const BLOOM_SCALE = 0.5;
+const bloomTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.5, 0.32);
+const bloomOverlay = new FullScreenQuad(new THREE.ShaderMaterial({
+  uniforms: { tBloom: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: 'uniform sampler2D tBloom; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(tBloom, vUv).rgb, 1.0); }',
+  blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true,
+}));
+function sizeBloom() {
+  const pr = Math.min(window.devicePixelRatio, 1.4) * BLOOM_SCALE;
+  const w = Math.max(1, Math.round(window.innerWidth * pr));
+  const h = Math.max(1, Math.round(window.innerHeight * pr));
+  bloomTarget.setSize(w, h);
+  bloomPass.setSize(w, h);
+}
+sizeBloom();
+function renderWithBloom() {
+  // 1. Half-res copy of the scene → bloom mip chain (glow lands in renderTargetsHorizontal[0]).
+  renderer.setRenderTarget(bloomTarget);
+  renderer.clear();
+  renderer.render(scene, camera);
+  bloomPass.render(renderer, null, bloomTarget, 0, false);
+  // 2. Full-quality scene to the screen, unchanged.
+  renderer.setRenderTarget(null);
+  renderer.render(scene, camera);
+  // 3. Glow added on top.
+  const autoClear = renderer.autoClear;
+  renderer.autoClear = false;
+  bloomOverlay.material.uniforms.tBloom.value = bloomPass.renderTargetsHorizontal[0].texture;
+  bloomOverlay.render(renderer);
+  renderer.autoClear = autoClear;
+}
+
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.4));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  sizeBloom();
 });
 
 // ===================================================================
@@ -2642,7 +2685,8 @@ let _orbitSpinBoost = 0;
 const VIZ_DEFAULTS = {
   beat:      1,    // 打击强度 — flash/pulse/shake per hit
   ring:      1,    // 鼓点膨胀 — radius swell on each kick
-  syncMs:    0,    // 同步微调 — extra visual delay in ms (+ = later), on top of measured output latency
+  syncMs:    0,
+  glow:      1,    // 辉光强度 — real bloom strength (0 = off, for slower Macs)    // 同步微调 — extra visual delay in ms (+ = later), on top of measured output latency
   spike:     1,    // 尖刺幅度 — surface spikes
   radius:    1,    // 呼吸幅度 — band-level radius follow
   sens:      1,    // 鼓点灵敏度 — higher = more beats detected
@@ -3256,7 +3300,16 @@ function animate() {
   camera.fov += (_targetFov - camera.fov) * 0.12;
   camera.updateProjectionMatrix();
 
-  if (state.visualMode !== 'liquidAura') renderer.render(scene, camera);
+  if (state.visualMode !== 'liquidAura') {
+    // Glow swells with the bass and flares on each kick; 辉光强度 = 0 turns bloom off.
+    bloomPass.enabled = VIZ.glow > 0;
+    if (bloomPass.enabled) {
+      bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0) * VIZ.glow;
+      renderWithBloom();
+    } else {
+      renderer.render(scene, camera);
+    }
+  }
 }
 
 animate();
@@ -4015,6 +4068,7 @@ const TUNER_ROWS = [
   { key: 'beat',      label: '打击强度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'ring',      label: '鼓点膨胀', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'syncMs',    label: '同步微调', min: -150, max: 300, step: 10, fmt: v => (v > 0 ? '+' : '') + v + 'ms' },
+  { key: 'glow',      label: '辉光强度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'spike',     label: '尖刺幅度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'radius',    label: '呼吸幅度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'sens',      label: '鼓点灵敏', min: 0.5, max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },

@@ -44,6 +44,12 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Latency compensation.** Features are delayed by
   `AudioContext.outputLatency + baseLatency`, plus the 同步微调 (sync) slider,
   so movement lines up with what you hear on Bluetooth headphones too.
+- **Real bloom.** A half-resolution copy of the scene feeds Three.js
+  `UnrealBloomPass`; only the glow is added over the normally rendered frame,
+  so colours stay exactly as designed. Glow strength follows the bass and kicks
+  (辉光强度 slider; 0 turns it off on slower Macs).
+
+  ![Before and after bloom](docs/media/bloom-before-after.png)
 - **Frame-rate independent.** All smoothing and decay is scaled by frame time,
   so 60 Hz and 120 Hz displays look the same.
 
