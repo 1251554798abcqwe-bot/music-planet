@@ -1888,14 +1888,15 @@ const vertexShader = `
     vNormal = normalize(mat3(modelMatrix) * normal);
 
     // Three octaves — time speed surges on beat for a "pulse through the skin" feel
-    float beatTimeBoost = 1.0 + uBeatFlash * 1.6;
+    // Calm-motion rule: the surface flows at a steady speed; only light reacts to beats.
+    float beatTimeBoost = 1.0;
     // Domain warp: distort noise input with a low-freq sample; breaks icosahedron grid artifacts
     float warpN = snoise(position * 0.65 + uTime * 0.035);
     vec3 warpedPos = position + vec3(warpN * 0.16, warpN * -0.13, warpN * 0.11);
     float n1 = snoise(warpedPos * 1.3 + uTime * 0.12 * beatTimeBoost);
-    float n2amp = 0.45 + uMid * 0.18;
+    float n2amp = 0.45;
     float n2 = snoise(warpedPos * 2.2 - uTime * 0.07 * beatTimeBoost) * n2amp;
-    float n3 = snoise(warpedPos * 3.8 + uTime * 0.10) * (0.20 + uHigh * 0.14);
+    float n3 = snoise(warpedPos * 3.8 + uTime * 0.10) * 0.20;
     float noise = n1 + n2 + n3;
 
     // Frequency topology: bass energy concentrated near poles, treble along equator
@@ -1904,14 +1905,14 @@ const vertexShader = `
     // Surface rule (user request): quiet music = smooth round ball; drum hits =
     // spikes pop out with amplitude tied to the FIRST bar (bass), punched
     // briefly harder on each detected beat. Radius breathing stays in JS sScale.
-    float windSpeed = 0.16 + uAudioLevel * 0.10;
+    float windSpeed = 0.16;
     float windAngle = uTime * 0.04;
     float windDrift = sin(position.x * cos(windAngle) * 2.1 + position.z * sin(windAngle) * 1.8 + uTime * windSpeed) * 0.007
                     + sin(position.y * 1.8 + uTime * windSpeed * 0.72) * 0.005;
     float idleBreath = sin(uTime * 0.35 + position.x * 0.9) * 0.016 + sin(uTime * 0.61 + position.z * 1.1 + 1.7) * 0.012;
-    float spikeAmp = (uBass * 0.085 + uBeatFlash * 0.075) * uSpikeMul;
+    // Surface relief follows the smoothed bass only (no per-beat punch).
+    float spikeAmp = uBass * 0.06 * uSpikeMul;
     float displacement = noise * (0.030 + spikeAmp)
-                       + abs(snoise(position * 5.5 + uTime * 0.16)) * uHigh * (0.006 + equAxis * 0.004)
                        + windDrift + idleBreath;
 
     vDisplacement = displacement;
@@ -3409,14 +3410,12 @@ function animate() {
   if (onBeat) {
     beatFlash     = Math.min((0.26 + beatStrength * 0.20) * VIZ.beat, 0.85);
     spherePulse   = (0.15 + beatStrength * 0.10) * VIZ.beat;
-    _beatShake    = (0.28 + beatStrength * 0.22) * VIZ.camera;
+    _beatShake    = 0;   // calm-motion rule: the camera never shakes
     _beatHueBurst = 0.3;
     // Phase nudge: small jolt in the breathing cycle — creates a visual "heartbeat" shudder
-    _breathePhase  += 0.20;
-    _breathe2Phase += 0.32;
+    // (no breathing-phase jolt: the kick swell is the one beat motion)
     // Orbital tilt jolt — rings tip toward viewer on each beat, spring back via lerp
-    orbitGroup.rotation.x += 0.10;
-    _orbitSpinBoost = 1.0;
+    // (no orbit jolt — rings stay steady)
     // Kick swell: size scales with hit strength, length with the measured tempo
     if (beatStrength > 0.75) burstSparks(beatStrength, sphere.scale.x);
     kickSwell.strike(Math.min((0.04 + beatStrength * 0.045) * VIZ.ring, 0.20), beatDetector.interval);
@@ -3431,7 +3430,7 @@ function animate() {
   if (snare.onBeat && g > 0) {
     snareHit = Math.min(1, 0.55 + snare.strength * 0.3);
     _twistDir = -_twistDir;
-    _twistVel += _twistDir * (0.9 + snare.strength * 0.6) * g;
+    // Snares change light only (ring flash + glow), never the orb's motion.
   }
   const hat = hatDetector.update(hatFluxLevel, time, delta, VIZ.sens);
   if (hat.onBeat && g > 0) hatHit = Math.min(1, 0.5 + hat.strength * 0.35);
@@ -3443,8 +3442,7 @@ function animate() {
     if (_gridBeat >= 0 && conf > 0.35 && g > 0 && !audio.paused) {
       // Metronome swing: the ring ticks left/right on alternate beats, so it
       // reads as keeping time while bass stays at the bottom.
-      _ringStepTarget = (gb % 2 === 0 ? 1 : -1) * (Math.PI * 2) / 44;
-      _orbitStepTarget -= (Math.PI * 2) / 48;
+      // Beat grid shows as a soft glow pulse only — no extra movement.
       gridPulse = conf;
     }
     _gridBeat = gb;
@@ -3468,18 +3466,21 @@ function animate() {
 
   // ── Core sphere — idle breathing + audio reactivity ───────────────
   // Integrated phase so rate change is seamless (no jump when audio energy changes)
-  _breathePhase  += delta * (0.72 + _sAudio * 0.42);
-  _breathe2Phase += delta * (1.37 + _sAudio * 0.80);
+  // Steady breathing (rate no longer changes with loudness)
+  _breathePhase  += delta * 0.72;
+  _breathe2Phase += delta * 1.37;
   // Amplitude grows slightly with audio energy — sphere breathes deeper during music
-  const _bAmp = 0.055 + _sAudio * 0.022;
+  const _bAmp = 0.04;
   const _breathe = Math.sin(_breathePhase) * _bAmp + Math.sin(_breathe2Phase) * (_bAmp * 0.51);
-  sphere.rotation.y += 0.0015 + midLevel * 0.008 + spherePulse * 0.010 + _twistVel * delta;
-  sphere.rotation.x += 0.0005 + midLevel * 0.003 + spherePulse * 0.004;
-  sphere.rotation.z += Math.sin(time * 0.9) * 0.0002 + highLevel * 0.002;
+  // Calm-motion rule: the orb only (1) turns slowly at a constant speed,
+  // (2) breathes gently, and (3) swells once on each kick. Snares, hats,
+  // mids, highs and the beat grid change light, never shape or position.
+  sphere.rotation.y += delta * 0.10;
+  sphere.rotation.x += delta * 0.03;
   // Radius follows the EQ band levels 1:1 — same variables the mini bars
   // render, so bar big = swing big, bar small = swing small. Uniform scale
   // on all axes keeps the silhouette a perfect circle.
-  const bandRadial = (bassLevel * 0.075 + midLevel * 0.025 + highLevel * 0.012) * VIZ.radius;
+  const bandRadial = _sBass * 0.035 * VIZ.radius;   // smoothed bass only
   // Beat-locked swell layered on top — the kick "strike"
   const ring = kickSwell.update(delta);
   // Song change: a quick inhale (0-0.55 s) before the new song blooms in.
@@ -3513,7 +3514,7 @@ function animate() {
   // the music (mesh proportions are untouched — sScale cap stays as-is).
   sphereMat.uniforms.uBass.value       = Math.min(_sBass * 1.30, 1.0);
   sphereMat.uniforms.uMid.value        = Math.min(_sMid  * 1.25, 1.0);
-  sphereMat.uniforms.uHigh.value       = Math.min(_sHigh * 1.30 + hatHit * 0.35 * VIZ.groove, 1.0);
+  sphereMat.uniforms.uHigh.value       = Math.min(_sHigh * 1.30, 1.0);
   sphereMat.uniforms.uBeatFlash.value  = beatFlash;
   sphereMat.uniforms.uFlux.value       = fluxLevel * 0.95;
   sphereMat.uniforms.uSpikeMul.value   = VIZ.spike;
@@ -3586,19 +3587,17 @@ function animate() {
 
   // ── Orbit rings — slow, readable motion with bass pulse ─────────────
   _orbitSpinBoost *= 0.88;
-  orbitGroup.rotation.y += 0.0012 + midLevel * 0.0035 + _sBass * 0.0020 + _orbitSpinBoost * 0.008;
-  orbitGroup.rotation.z -= 0.00045 + highLevel * 0.0012 + _sBass * 0.0008;
+  orbitGroup.rotation.y += delta * 0.07;
+  orbitGroup.rotation.z -= delta * 0.027;
   orbitGroup.rotation.z += (_orbitStep - (orbitGroup.userData.appliedStep || 0));
   orbitGroup.userData.appliedStep = _orbitStep;
   // Bass makes the orbit group tilt on X — rings lean and rock with low-end hits
-  orbitGroup.rotation.x += (_sBass * 0.12 - orbitGroup.rotation.x) * Math.min(delta * 2.5, 0.12);
-  orbitGroup.scale.setScalar(1.0 + _sBass * 0.050 + spherePulse * 0.055 + ring * 0.35 * VIZ.scene);
+  orbitGroup.scale.setScalar(1.0 + ring * 0.35 * VIZ.scene);   // swells with the orb
   orbitRings.forEach((ring, i) => {
     // Inner ring (i=0) spins harder on beat — closest to sphere, most reactive
-    const ringSpinBoost = i === 0 ? spherePulse * 0.010 : spherePulse * 0.004 / (i + 1);
+    const ringSpinBoost = 0;
     const spinDir = i % 2 === 0 ? 1 : -1; // alternating rings counter-rotate for depth
-    ring.rotation.z += spinDir * (i + 1) * (0.0004 + midLevel * 0.0012) + ringSpinBoost;
-    ring.scale.setScalar(1.0 + beatFlash * (0.04 + i * 0.008) + _sMid * 0.016);
+    ring.rotation.z += spinDir * (i + 1) * delta * 0.024 + ringSpinBoost;
     // Independent slow tilt sway per ring + beat snap
     ring.rotation.x += Math.sin(time * (0.13 + i * 0.06)) * 0.0006
                     + bassLevel * 0.005 * Math.sin(time * (0.55 + i * 0.4))
@@ -3617,7 +3616,7 @@ function animate() {
   // ── Audio comets — slanted 3D satellites with bass-reactive trails ───────
   cometGroup.rotation.y += 0.0010 + _sMid * 0.0025 + spherePulse * 0.006;
   cometGroup.rotation.x = 0.24 + Math.sin(time * 0.20) * 0.08 + _sBass * 0.08;
-  cometGroup.scale.setScalar(1.0 + _sBass * 0.035 + beatFlash * 0.045 + ring * 0.3 * VIZ.scene);
+  cometGroup.scale.setScalar(1.0 + ring * 0.3 * VIZ.scene);
   _cometColor.copy(sphereMat.uniforms.uColor2.value);
   _cometColor.getHSL(_hslScratch);
   audioComets.forEach((comet, i) => {
@@ -3691,12 +3690,12 @@ function animate() {
   haloParticles.rotation.z += Math.sin(time * 0.41) * 0.0004;
   haloMat2.opacity = Math.min(0.06 + _sBass * 0.09 + spherePulse * 0.05 + beatFlash * 0.05, 0.18);
   haloMat2.size    = 0.018 + _sBass * 0.014 + beatFlash * 0.012;
-  haloParticles.scale.setScalar(1.0 + _sBass * 0.06 + spherePulse * 0.08 + beatFlash * 0.04 + ring * 0.4 * VIZ.scene);
+  haloParticles.scale.setScalar(1.0 + ring * 0.4 * VIZ.scene);
   // color stays fixed muted-purple — no lerp toward theme color
 
   // ── Nebula swarm — slow drift + uScale sync for correct point-size attenuation ──
   nebulaSwarm.rotation.y += 0.00040 + _sBass * 0.0009 + beatFlash * 0.002;
-  nebulaSwarm.scale.setScalar(1.0 + _sBass * 0.03 + beatFlash * 0.05 + ring * 0.25 * VIZ.scene);
+  nebulaSwarm.scale.setScalar(1.0 + ring * 0.25 * VIZ.scene);
   nebulaSwarm.rotation.x += Math.sin(time * 0.19) * 0.00015;
   nebulaMat.uniforms.uScale.value = renderer.domElement.height * 0.5;
 
@@ -3798,13 +3797,14 @@ function animate() {
   // Sway + beat zoom: sphere punches toward camera on each beat then springs back
   // Immersive: ease in a slow, wider orbit and a slightly closer framing.
   _immBlend += ((immersive.on ? 1 : 0) - _immBlend) * (1 - Math.exp(-delta / 0.9));
-  camera.position.x = Math.sin(time * 0.11) * 0.32 * _immBlend + Math.sin(time * 0.23) * 0.09 + Math.sin(time * 0.67) * 0.035 + _sBass * Math.sin(time * 1.8) * 0.022 + Math.sin(time * 47.3) * _beatShake * 0.018;
-  camera.position.y = 1.2 + Math.cos(time * 0.29) * 0.055 + _sBass * 0.028 + Math.cos(time * 38.9) * _beatShake * 0.012;
-  camera.position.z = 4.2 - 0.3 * _immBlend - (spherePulse * 0.12 + _sBass * 0.04) * VIZ.camera;
+  // Camera: slow, steady drift only (no shake, no punch) — calm-motion rule.
+  camera.position.x = Math.sin(time * 0.11) * 0.32 * _immBlend + Math.sin(time * 0.23) * 0.09;
+  camera.position.y = 1.2 + Math.cos(time * 0.29) * 0.055;
+  camera.position.z = 4.2 - 0.3 * _immBlend;
   // Subtle bass-reactive lookAt — camera tilts very slightly toward sphere on heavy bass
-  camera.lookAt(Math.sin(time * 0.17) * 0.03, -0.40 + _sBass * 0.06, -1.5);
+  camera.lookAt(Math.sin(time * 0.17) * 0.03, -0.40, -1.5);
   // Cinematic beat punch: briefly zoom in on beat, springs back as spherePulse decays
-  const _targetFov = 45.0 - spherePulse * 1.0 - _sBass * 0.3;
+  const _targetFov = 45.0;
   camera.fov += (_targetFov - camera.fov) * 0.12;
   camera.updateProjectionMatrix();
 
@@ -3815,7 +3815,7 @@ function animate() {
       const _st = time - _songTransAt;
       const _flare = _st > 0.35 && _st < 3 ? Math.exp(-(_st - 0.35) / 0.6) * 1.1 : 0;
       bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0 + _flare
-        + (snareHit * 0.35 + gridPulse * 0.18) * VIZ.groove) * VIZ.glow;
+        + (snareHit * 0.35 + gridPulse * 0.18 + hatHit * 0.12) * VIZ.groove) * VIZ.glow;
       renderWithBloom();
     } else {
       renderer.render(scene, camera);
@@ -4800,8 +4800,8 @@ document.getElementById('btn-visual')?.addEventListener('click', (e) => {
 // ── 节奏调节器 panel ─────────────────────────────────────────────
 const TUNER_ROWS = [
   { group: '节奏' },
-  { key: 'beat',      label: '打击强度', hint: '每个鼓点的闪光和冲击有多强', min: 0, max: 2, step: 0.05 },
-  { key: 'groove',    label: '节奏联动', hint: '军鼓、踩镲和节拍时钟带来的摆动与闪光', min: 0, max: 2, step: 0.05 },
+  { key: 'beat',      label: '打击强度', hint: '每个底鼓的闪光有多亮', min: 0, max: 2, step: 0.05 },
+  { key: 'groove',    label: '节奏联动', hint: '军鼓、踩镲和拍子带来的闪光和辉光（只改变光，不改变星球的动作）', min: 0, max: 2, step: 0.05 },
   { key: 'sens',      label: '鼓点灵敏', hint: '越高越容易判定为鼓点；误触发多就调低', min: 0.5, max: 2, step: 0.05 },
   { key: 'syncMs',    label: '同步微调', hint: '画面比声音早就往 + 调，晚就往 − 调（蓝牙耳机常需要）', min: -150, max: 300, step: 10, fmt: v => (v > 0 ? '+' : '') + v + 'ms' },
   { group: '星球' },
@@ -4812,9 +4812,8 @@ const TUNER_ROWS = [
   { key: 'glow',      label: '辉光强度', hint: '霓虹辉光；Mac 发热或卡顿时先调低这一项', min: 0, max: 2, step: 0.05 },
   { key: 'spectrum',  label: '频谱光环', hint: '星球外的频谱条，低音在下、高音在上', min: 0, max: 2, step: 0.05 },
   { key: 'sparks',    label: '鼓点火花', hint: '重拍时从星球表面迸出的火花', min: 0, max: 2, step: 0.05 },
-  { group: '镜头与环境' },
-  { key: 'camera',    label: '镜头晃动', hint: '鼓点时镜头的震动和推近', min: 0, max: 2, step: 0.05 },
-  { key: 'scene',     label: '环境联动', hint: '轨道环、彗星、星云跟着节奏动的程度', min: 0, max: 2, step: 0.05 },
+  { group: '环境' },
+  { key: 'scene',     label: '环境联动', hint: '轨道环、彗星、星云跟着星球一起膨胀的程度', min: 0, max: 2, step: 0.05 },
 ];
 const pct = v => Math.round(v * 100) + '%';
 const VIZ_PRESETS = {
