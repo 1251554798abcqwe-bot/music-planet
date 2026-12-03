@@ -74,6 +74,13 @@ unit-tested in `test/audio-analysis.test.mjs`.
   translation and the next line. Moving the mouse brings the controls back.
 
   ![Immersive mode](docs/media/immersive-mode.png)
+- **Spectrum ring and beat sparks.** 96 glowing bars circle the orb, mirrored
+  left/right with bass at the bottom and treble at the top (48 log-spaced
+  bands, so the bass is not crammed into one bar). Strong kicks throw a burst
+  of sparks off the orb surface. Both follow the cover colours and have their
+  own sliders (频谱光环, 鼓点火花; 0 turns them off).
+
+  ![Spectrum ring](docs/media/spectrum-ring.png)
 - **Frame-rate independent.** All smoothing and decay is scaled by frame time,
   so 60 Hz and 120 Hz displays look the same.
 

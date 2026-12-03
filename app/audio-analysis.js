@@ -63,6 +63,25 @@ function positiveFlux(curr, prev, [start, end]) {
 }
 
 /**
+ * Log-spaced band edges (bin indices) from loHz to hiHz: `n` bands that each
+ * cover the same musical interval, so bass is not squeezed into one bar.
+ * Every band gets at least one bin.
+ */
+export function logBandEdges(sampleRate, fftSize, n, loHz = 40, hiHz = 14000) {
+  const binHz = sampleRate / fftSize;
+  const maxBin = fftSize / 2;
+  const edges = [];
+  let prev = Math.max(1, Math.floor(loHz / binHz));
+  for (let i = 0; i < n; i++) {
+    const f = loHz * Math.pow(hiHz / loHz, (i + 1) / n);
+    const end = Math.min(Math.max(Math.round(f / binHz), prev + 1), maxBin);
+    edges.push([Math.min(prev, maxBin - 1), end]);
+    prev = end;
+  }
+  return edges;
+}
+
+/**
  * Turns byte spectra (0-255 per bin, as from getByteFrequencyData) into
  * smoothed 0..1 band levels plus onset (flux) signals.
  */
@@ -73,6 +92,8 @@ export class AudioFeatures {
       this.ranges[name] = bandBins(sampleRate, fftSize, lo, hi);
     }
     this.allRange = [0, fftSize / 2];
+    this.bandEdges = logBandEdges(sampleRate, fftSize, 48);
+    this.spectrum = new Float32Array(this.bandEdges.length);
     this.prevOnset = null;
     this.bass = 0; this.mid = 0; this.high = 0; this.bright = 0;
     this.overall = 0; this.flux = 0; this.kickFlux = 0;
@@ -110,6 +131,11 @@ export class AudioFeatures {
     this.flux     = env(this.flux,   rawFlux,   0.70, 0.18);
     this.overall  = env(this.overall, rawAll,   0.15, 0.15);
     this.kickFlux = env(this.kickFlux, rawKick, 0.85, 0.25);
+    // 48 log-spaced bands for the spectrum ring (fast rise, gentle fall).
+    for (let b = 0; b < this.bandEdges.length; b++) {
+      const raw = Math.pow(meanBins(levels, this.bandEdges[b]) / 255, 1.6);
+      this.spectrum[b] = env(this.spectrum[b], raw, 0.6, 0.12);
+    }
     return this;
   }
 
@@ -117,6 +143,7 @@ export class AudioFeatures {
     return {
       bass: this.bass, mid: this.mid, high: this.high, bright: this.bright,
       overall: this.overall, flux: this.flux, kickFlux: this.kickFlux,
+      spectrum: Float32Array.from(this.spectrum),
     };
   }
 }

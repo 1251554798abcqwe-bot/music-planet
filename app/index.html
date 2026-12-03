@@ -2662,6 +2662,122 @@ function spawnShockwave(secondary = false) {
 }
 
 // ===================================================================
+// SPECTRUM RING + BEAT SPARKS
+// ===================================================================
+// A ring of glowing bars around the orb, mirrored left/right: bass at the
+// bottom, treble at the top, one bar per log-spaced band. It always faces the
+// camera. Sparks burst from the orb surface on strong kicks and fade out.
+const SPEC_BANDS = 48;
+const specRing = new THREE.InstancedMesh(
+  new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0),   // grows outward from its base
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+  SPEC_BANDS * 2,
+);
+specRing.frustumCulled = false;
+specRing.renderOrder = 2;
+scene.add(specRing);
+const _specM = new THREE.Matrix4(), _specQ = new THREE.Quaternion(), _specS = new THREE.Vector3(), _specP = new THREE.Vector3();
+const _specAxis = new THREE.Vector3(0, 0, 1);
+const _specColor = new THREE.Color();
+
+function updateSpectrumRing(levels, orbScale) {
+  const amount = VIZ.spectrum;
+  specRing.visible = amount > 0 && !!levels;
+  if (!specRing.visible) return;
+  specRing.position.copy(sphere.position);
+  specRing.quaternion.copy(camera.quaternion);
+  const r0 = 1.12 * orbScale;
+  for (let k = 0; k < SPEC_BANDS * 2; k++) {
+    const band = k < SPEC_BANDS ? k : SPEC_BANDS * 2 - 1 - k;            // mirror
+    const angle = -Math.PI / 2 + (k + 0.5) / (SPEC_BANDS * 2) * Math.PI * 2;  // bottom → top → bottom
+    // Treble is naturally quieter; lift it so the top of the ring moves too.
+    const v = Math.min(levels[band] * (1 + band / SPEC_BANDS * 1.6), 1);
+    const len = 0.015 + v * 0.42 * amount;
+    _specQ.setFromAxisAngle(_specAxis, angle - Math.PI / 2);
+    _specP.set(Math.cos(angle) * r0, Math.sin(angle) * r0, 0);
+    _specS.set(0.011, len, 1);
+    _specM.compose(_specP, _specQ, _specS);
+    specRing.setMatrixAt(k, _specM);
+  }
+  specRing.instanceMatrix.needsUpdate = true;
+  _specColor.copy(_envCurrent).offsetHSL(0, 0, 0.18);
+  specRing.material.color.copy(_specColor);
+  specRing.material.opacity = 0.55 + _sAudio * 0.4;
+}
+
+const MAX_SPARKS = 360;
+const sparkGeo = new THREE.BufferGeometry();
+const sparkPos = new Float32Array(MAX_SPARKS * 3);
+const sparkAlpha = new Float32Array(MAX_SPARKS);
+sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+sparkGeo.setAttribute('alpha', new THREE.BufferAttribute(sparkAlpha, 1));
+const sparkVel = new Float32Array(MAX_SPARKS * 3);
+const sparkLife = new Float32Array(MAX_SPARKS);
+let sparkNext = 0;
+const sparkMat = new THREE.ShaderMaterial({
+  uniforms: { uColor: { value: new THREE.Color(0xffffff) }, uSize: { value: 44.0 } },
+  vertexShader: `
+    attribute float alpha; varying float vA; uniform float uSize;
+    void main() {
+      vA = alpha;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = uSize * (0.4 + alpha * 0.6) / -mv.z;
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    uniform vec3 uColor; varying float vA;
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      float a = smoothstep(0.5, 0.0, d) * vA;
+      gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.45) * a, a);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+const sparks = new THREE.Points(sparkGeo, sparkMat);
+sparks.frustumCulled = false;
+sparks.renderOrder = 3;
+scene.add(sparks);
+
+function burstSparks(strength, orbScale) {
+  const n = Math.round((14 + strength * 22) * VIZ.sparks);
+  for (let j = 0; j < n; j++) {
+    const i = sparkNext; sparkNext = (sparkNext + 1) % MAX_SPARKS;
+    // Random point on the orb surface, flying outward with a little tangential spin.
+    const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, rr = Math.sqrt(1 - u * u);
+    const nx = rr * Math.cos(th), ny = u, nz = rr * Math.sin(th);
+    const r = 0.92 * orbScale;
+    sparkPos[i * 3] = sphere.position.x + nx * r;
+    sparkPos[i * 3 + 1] = sphere.position.y + ny * r;
+    sparkPos[i * 3 + 2] = sphere.position.z + nz * r;
+    const sp = 0.9 + Math.random() * 1.4 * (0.6 + strength * 0.4);
+    sparkVel[i * 3] = nx * sp - nz * 0.3;
+    sparkVel[i * 3 + 1] = ny * sp;
+    sparkVel[i * 3 + 2] = nz * sp + nx * 0.3;
+    sparkLife[i] = 0.7 + Math.random() * 0.5;
+    sparkAlpha[i] = 1;
+  }
+}
+
+function updateSparks(dt) {
+  sparks.visible = VIZ.sparks > 0;
+  if (!sparks.visible) return;
+  const drag = Math.exp(-dt * 2.2);
+  for (let i = 0; i < MAX_SPARKS; i++) {
+    if (sparkLife[i] <= 0) { sparkAlpha[i] = 0; continue; }
+    sparkLife[i] -= dt;
+    sparkVel[i * 3] *= drag; sparkVel[i * 3 + 1] *= drag; sparkVel[i * 3 + 2] *= drag;
+    sparkPos[i * 3] += sparkVel[i * 3] * dt;
+    sparkPos[i * 3 + 1] += sparkVel[i * 3 + 1] * dt;
+    sparkPos[i * 3 + 2] += sparkVel[i * 3 + 2] * dt;
+    sparkAlpha[i] = Math.max(0, Math.min(1, sparkLife[i] / 0.5));
+  }
+  sparkGeo.attributes.position.needsUpdate = true;
+  sparkGeo.attributes.alpha.needsUpdate = true;
+  sparkMat.uniforms.uColor.value.copy(_envCurrent);
+}
+
+// ===================================================================
 // WEB AUDIO API
 // ===================================================================
 const audio = document.getElementById('audio');
@@ -2720,6 +2836,7 @@ let audioLevel = 0, bassLevel = 0, midLevel = 0, highLevel = 0;
 let fluxLevel = 0, brightnessLevel = 0;
 // Kick-band spectral flux (40-150 Hz) — the beat-detection signal.
 let bassFluxLevel = 0;
+let spectrumLevels = null;   // 48 log-spaced bands (delayed with the rest)
 
 // Analyses this frame, then publishes the features from `delay` seconds ago so
 // the visuals move when the sound reaches the listener, not when it is decoded.
@@ -2740,6 +2857,7 @@ function updateAudio(dt) {
   fluxLevel       = f.flux;
   audioLevel      = f.overall;
   bassFluxLevel   = f.kickFlux;
+  spectrumLevels  = f.spectrum;
 }
 
 // ===================================================================
@@ -2779,6 +2897,8 @@ const VIZ_DEFAULTS = {
   beat:      1,    // 打击强度 — flash/pulse/shake per hit
   ring:      1,    // 鼓点膨胀 — radius swell on each kick
   syncMs:    0,
+  spectrum:  1,    // 频谱光环 — ring of frequency bars around the orb (0 = off)
+  sparks:    1,    // 鼓点火花 — spark burst on strong kicks (0 = off)
   glow:      1,    // 辉光强度 — real bloom strength (0 = off, for slower Macs)    // 同步微调 — extra visual delay in ms (+ = later), on top of measured output latency
   spike:     1,    // 尖刺幅度 — surface spikes
   radius:    1,    // 呼吸幅度 — band-level radius follow
@@ -3068,6 +3188,7 @@ function animate() {
     orbitGroup.rotation.x += 0.10;
     _orbitSpinBoost = 1.0;
     // Kick swell: size scales with hit strength, length with the measured tempo
+    if (beatStrength > 0.75) burstSparks(beatStrength, sphere.scale.x);
     kickSwell.strike(Math.min((0.04 + beatStrength * 0.045) * VIZ.ring, 0.20), beatDetector.interval);
     pendingShockwave2 = 0;
   }
@@ -3099,6 +3220,8 @@ function animate() {
   const _inhale = _sinceTrans >= 0 && _sinceTrans < 0.55 ? Math.sin(Math.PI * _sinceTrans / 0.55) * 0.07 : 0;
   const sScale = Math.max(0.86, Math.min(1.0 + _breathe * 0.45 + bandRadial + ring - _inhale, 1.12));
   sphere.scale.set(sScale, sScale, sScale);
+  updateSpectrumRing(spectrumLevels, sScale);
+  updateSparks(delta);
 
   // Per-band smoothing — brief targets: bass 0.055/frame, mid 0.04/frame, treble 0.025/frame at 60fps
   // Asymmetric: faster attack to catch beats, slow release for organic decay (no jitter)
@@ -4359,6 +4482,8 @@ const TUNER_ROWS = [
   { key: 'beat',      label: '打击强度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'ring',      label: '鼓点膨胀', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'syncMs',    label: '同步微调', min: -150, max: 300, step: 10, fmt: v => (v > 0 ? '+' : '') + v + 'ms' },
+  { key: 'spectrum',  label: '频谱光环', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
+  { key: 'sparks',    label: '鼓点火花', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'glow',      label: '辉光强度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'spike',     label: '尖刺幅度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'radius',    label: '呼吸幅度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
