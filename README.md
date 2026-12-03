@@ -93,6 +93,15 @@ unit-tested in `test/audio-analysis.test.mjs`.
   no false hits, 67 hats for 67 eighth notes.
 
   ![Rhythm: metronome swing and snare accents](docs/media/rhythm-sequence.png)
+- **Easier to use.** The tuner is grouped (节奏 / 星球 / 光效 / 镜头与环境)
+  with 柔和 / 标准 / 燃 presets, a hint on each name and double-click to reset
+  one slider. Press `?` for a keyboard-shortcut sheet; a one-time hint
+  mentions `F` and `?`. If the music service isn't reachable the list says so
+  and retries, then offers a 重试 button. A badge next to the time shows the
+  quality you actually got (极高 / 标准 / 普通 / 试听). Icon buttons have
+  accessible names for VoiceOver.
+
+  ![Tuner, shortcuts and connection state](docs/media/ux-tuner-shortcuts-service.png)
 - **Adaptive quality.** Frame time is measured every second; below ~45 fps for
   3 s the bloom (then render) resolution steps down, and above ~57 fps for 12 s
   it steps back up.

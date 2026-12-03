@@ -924,6 +924,51 @@
     gap: 9px;
   }
   #tuner-panel.hidden { display: none; }
+  #tuner-panel { max-height: calc(100vh - var(--bar-h) - 60px); overflow-y: auto; }
+  .tuner-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .tuner-presets button {
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 7px; color: rgba(255,255,255,0.7); font-size: 11px; padding: 5px 0; cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .tuner-presets button:hover { border-color: var(--accent); color: #fff; }
+  .tuner-presets button.on { background: var(--accent-glow); border-color: var(--accent); color: #fff; }
+  .tuner-group { font-size: 10px; letter-spacing: 0.12em; color: rgba(255,255,255,0.38); margin-top: 6px; }
+  .tuner-row label { cursor: help; }
+  .tuner-foot { display: flex; justify-content: space-between; font-size: 10px; color: rgba(255,255,255,0.38); margin-top: 4px; }
+  .tuner-foot button { background: none; border: none; color: var(--accent2); font-size: 10px; cursor: pointer; padding: 0; }
+
+  /* Keyboard shortcuts sheet (press ?) */
+  #shortcut-help {
+    position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center;
+    background: rgba(2,0,8,0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  #shortcut-help.hidden { display: none; }
+  #shortcut-help .sheet {
+    width: 360px; padding: 20px 22px; border-radius: 14px;
+    background: rgba(8,3,16,0.96); border: 1px solid rgba(255,255,255,0.10);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  #shortcut-help h3 { margin: 0 0 12px; font-size: 14px; color: #fff; font-weight: 700; }
+  #shortcut-help .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 12px; color: rgba(255,255,255,0.72); border-top: 1px solid rgba(255,255,255,0.05); }
+  #shortcut-help kbd {
+    font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: #fff;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+    border-bottom-width: 2px; border-radius: 5px; padding: 4px 7px; margin-left: 4px;
+  }
+  #shortcut-help .close { margin-top: 14px; width: 100%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; color: rgba(255,255,255,0.75); padding: 7px; cursor: pointer; }
+
+  /* Actual stream quality, next to the total time */
+  #quality-badge {
+    font-size: 9px; font-weight: 700; letter-spacing: 0.06em; margin-left: 6px;
+    padding: 2px 5px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.18);
+    color: rgba(255,255,255,0.6); vertical-align: middle; cursor: help;
+  }
+  #quality-badge.hidden { display: none; }
+  #quality-badge.low { color: #ffb86b; border-color: rgba(255,184,107,0.45); }
+
+  #service-state { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 18px; text-align: center; color: rgba(255,255,255,0.55); font-size: 13px; line-height: 1.6; }
+  #service-state button { background: var(--accent-glow); border: 1px solid var(--accent); color: #fff; border-radius: 8px; padding: 6px 16px; cursor: pointer; font-size: 12px; }
   .tuner-title {
     display: flex; justify-content: space-between; align-items: center;
     font-size: 11px; font-weight: 700; letter-spacing: 0.07em;
@@ -1476,7 +1521,7 @@
         </div>
         <div id="progress-tooltip" class="hidden"></div>
       </div>
-      <span id="time-total">0:00</span>
+      <span class="time-end" style="white-space:nowrap;display:inline-flex;align-items:center"><span id="time-total">0:00</span><span id="quality-badge" class="hidden"></span></span>
     </div>
   </div>
 
@@ -1536,6 +1581,27 @@
   <div class="tuner-title">
     <span>节奏调节器 <em id="tuner-bpm" style="font-style:normal;opacity:.55;font-weight:500"></em></span>
     <button id="tuner-reset">恢复默认</button>
+  </div>
+  <div class="tuner-presets" role="group" aria-label="预设">
+    <button data-preset="soft" title="动作更小、更柔和，适合抒情和夜间">柔和</button>
+    <button data-preset="standard" title="默认效果">标准</button>
+    <button data-preset="intense" title="鼓点更重、光效更强，适合电子和说唱">燃</button>
+  </div>
+</div>
+
+<div id="shortcut-help" class="hidden" role="dialog" aria-label="键盘快捷键">
+  <div class="sheet">
+    <h3>键盘快捷键</h3>
+    <div class="row">播放 / 暂停<span><kbd>空格</kbd></span></div>
+    <div class="row">快退 / 快进 5 秒<span><kbd>←</kbd><kbd>→</kbd></span></div>
+    <div class="row">音量 ±5%<span><kbd>↑</kbd><kbd>↓</kbd></span></div>
+    <div class="row">沉浸模式<span><kbd>F</kbd></span></div>
+    <div class="row">退出沉浸模式 / 关闭面板<span><kbd>Esc</kbd></span></div>
+    <div class="row">静音<span><kbd>M</kbd></span></div>
+    <div class="row">喜欢当前歌曲<span><kbd>L</kbd></span></div>
+    <div class="row">搜索<span><kbd>⌘</kbd><kbd>F</kbd></span></div>
+    <div class="row">显示这张表<span><kbd>?</kbd></span></div>
+    <button class="close">知道了</button>
   </div>
 </div>
 
@@ -3746,21 +3812,39 @@ async function searchSongs(q) {
   return data.result?.songs || [];
 }
 
+// Quality actually obtained for the current song (NetEase risk control can
+// refuse the higher levels; the badge next to the time shows what you got).
+let lastSongQuality = null;
 async function getSongUrl(id) {
   // Try 320k first, then fall back through quality levels
   const qualities = [
-    `/song/url/v1?id=${id}&level=exhigh`,
-    `/song/url/v1?id=${id}&level=standard`,
-    `/song/url?id=${id}&br=128000`,
+    { path: `/song/url/v1?id=${id}&level=exhigh`,   label: '极高', low: false, note: '极高音质 (320k)' },
+    { path: `/song/url/v1?id=${id}&level=standard`, label: '标准', low: false, note: '标准音质' },
+    { path: `/song/url?id=${id}&br=128000`,          label: '普通', low: true,  note: '网易云这次没有提供高音质，当前为 128k' },
   ];
   for (const q of qualities) {
     try {
-      const data = await api(q);
-      const url = data.data?.[0]?.url;
-      if (url) return url;
+      const data = await api(q.path);
+      const item = data.data?.[0];
+      if (item?.url) {
+        // A free 30-second trial of a VIP song comes back as a normal URL.
+        const trial = !!item.freeTrialInfo;
+        lastSongQuality = trial ? { label: '试听', low: true, note: '这首歌需要会员，当前只能试听片段（登录会员账号可听完整版）' } : q;
+        return item.url;
+      }
     } catch (e) { /* try next */ }
   }
+  lastSongQuality = null;
   return null;
+}
+function showQualityBadge() {
+  const el = document.getElementById('quality-badge');
+  if (!el) return;
+  el.classList.toggle('hidden', !lastSongQuality);
+  if (!lastSongQuality) return;
+  el.textContent = lastSongQuality.label;
+  el.title = lastSongQuality.note;
+  el.classList.toggle('low', !!lastSongQuality.low);
 }
 
 async function getSongDetail(id) {
@@ -3929,6 +4013,33 @@ document.getElementById('lyrics-wrap')?.addEventListener('wheel', (e) => {
   }, 2800);
 }, { passive: false });
 window.addEventListener('resize', () => layoutLyrics(true));
+
+// ===================================================================
+// KEYBOARD SHORTCUT SHEET (?) and first-run hint
+// ===================================================================
+function toggleShortcutHelp(force) {
+  const el = document.getElementById('shortcut-help');
+  if (!el) return;
+  const show = force ?? el.classList.contains('hidden');
+  el.classList.toggle('hidden', !show);
+}
+document.getElementById('shortcut-help')?.addEventListener('click', (e) => {
+  if (e.target.id === 'shortcut-help' || e.target.classList.contains('close')) toggleShortcutHelp(false);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.target.matches?.('input, textarea')) return;
+  if (e.key === '?' || (e.key === '/' && e.shiftKey)) { e.preventDefault(); toggleShortcutHelp(); }
+  else if (e.key === 'Escape') toggleShortcutHelp(false);
+});
+function maybeShowFirstRunHint() {
+  try {
+    if (localStorage.getItem('mp_hint_v1')) return;
+    localStorage.setItem('mp_hint_v1', '1');
+  } catch (_) { return; }
+  setTimeout(() => showToast('小提示：按 F 进入沉浸模式，按 ? 查看全部快捷键'), 2500);
+}
+// Icon-only buttons get their tooltip as an accessible name for VoiceOver.
+document.querySelectorAll('button[title]:not([aria-label])').forEach(b => b.setAttribute('aria-label', b.title));
 
 // ===================================================================
 // IMMERSIVE MODE — F / button / double-click the planet; Esc leaves
@@ -4295,6 +4406,8 @@ async function playIndex(idx, _skipCount = 0) {
     }
     audio.crossOrigin = 'anonymous';  // re-arm viz even after a per-song CORS fallback
     audio.src = urlData;
+    showQualityBadge();
+    maybeShowFirstRunHint();
     _songTransAt = time;
     if (immersive.on) { immersive.shownLine = -2; showImmersiveTitle(); }
     audio.volume = 0;
@@ -4303,7 +4416,7 @@ async function playIndex(idx, _skipCount = 0) {
     addToHistory(song);
 
   } catch (err) {
-    showToast('加载失败，请检查 API 服务');
+    showToast('这首歌没能加载出来，请稍后再试');
     console.error(err);
   }
 
@@ -4571,39 +4684,86 @@ document.getElementById('btn-visual')?.addEventListener('click', (e) => {
 
 // ── 节奏调节器 panel ─────────────────────────────────────────────
 const TUNER_ROWS = [
-  { key: 'beat',      label: '打击强度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'ring',      label: '鼓点膨胀', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'syncMs',    label: '同步微调', min: -150, max: 300, step: 10, fmt: v => (v > 0 ? '+' : '') + v + 'ms' },
-  { key: 'groove',    label: '节奏联动', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'spectrum',  label: '频谱光环', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'sparks',    label: '鼓点火花', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'glow',      label: '辉光强度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'spike',     label: '尖刺幅度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'radius',    label: '呼吸幅度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'sens',      label: '鼓点灵敏', min: 0.5, max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'camera',    label: '镜头晃动', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'scene',     label: '环境联动', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
+  { group: '节奏' },
+  { key: 'beat',      label: '打击强度', hint: '每个鼓点的闪光和冲击有多强', min: 0, max: 2, step: 0.05 },
+  { key: 'groove',    label: '节奏联动', hint: '军鼓、踩镲和节拍时钟带来的摆动与闪光', min: 0, max: 2, step: 0.05 },
+  { key: 'sens',      label: '鼓点灵敏', hint: '越高越容易判定为鼓点；误触发多就调低', min: 0.5, max: 2, step: 0.05 },
+  { key: 'syncMs',    label: '同步微调', hint: '画面比声音早就往 + 调，晚就往 − 调（蓝牙耳机常需要）', min: -150, max: 300, step: 10, fmt: v => (v > 0 ? '+' : '') + v + 'ms' },
+  { group: '星球' },
+  { key: 'ring',      label: '鼓点膨胀', hint: '每次底鼓星球向外膨胀的幅度', min: 0, max: 2, step: 0.05 },
+  { key: 'spike',     label: '尖刺幅度', hint: '星球表面随音乐起伏的尖刺', min: 0, max: 2, step: 0.05 },
+  { key: 'radius',    label: '呼吸幅度', hint: '星球随整体音量的缓慢胀缩', min: 0, max: 2, step: 0.05 },
+  { group: '光效' },
+  { key: 'glow',      label: '辉光强度', hint: '霓虹辉光；Mac 发热或卡顿时先调低这一项', min: 0, max: 2, step: 0.05 },
+  { key: 'spectrum',  label: '频谱光环', hint: '星球外的频谱条，低音在下、高音在上', min: 0, max: 2, step: 0.05 },
+  { key: 'sparks',    label: '鼓点火花', hint: '重拍时从星球表面迸出的火花', min: 0, max: 2, step: 0.05 },
+  { group: '镜头与环境' },
+  { key: 'camera',    label: '镜头晃动', hint: '鼓点时镜头的震动和推近', min: 0, max: 2, step: 0.05 },
+  { key: 'scene',     label: '环境联动', hint: '轨道环、彗星、星云跟着节奏动的程度', min: 0, max: 2, step: 0.05 },
 ];
+const pct = v => Math.round(v * 100) + '%';
+const VIZ_PRESETS = {
+  soft:     { beat: 0.6, ring: 0.6, groove: 0.5, spike: 0.7, radius: 0.8, glow: 0.75, spectrum: 0.6, sparks: 0.3, camera: 0.4, scene: 0.7, sens: 0.85 },
+  standard: {},
+  intense:  { beat: 1.5, ring: 1.5, groove: 1.6, spike: 1.4, radius: 1.2, glow: 1.4, spectrum: 1.5, sparks: 1.8, camera: 1.4, scene: 1.4, sens: 1.15 },
+};
+function presetValues(name) { return Object.assign({}, VIZ_DEFAULTS, VIZ_PRESETS[name], { syncMs: VIZ.syncMs }); }
+function markActivePreset() {
+  document.querySelectorAll('.tuner-presets button').forEach(btn => {
+    const want = presetValues(btn.dataset.preset);
+    btn.classList.toggle('on', Object.keys(want).every(k => Math.abs((VIZ[k] ?? 0) - want[k]) < 1e-6));
+  });
+}
+document.querySelectorAll('.tuner-presets button').forEach(btn => btn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  Object.assign(VIZ, presetValues(btn.dataset.preset));   // the sync offset is personal, keep it
+  saveViz();
+  buildTunerPanel();
+  showToast(`视觉预设：${btn.textContent}`);
+}));
 
 function buildTunerPanel() {
   const panel = document.getElementById('tuner-panel');
-  panel.querySelectorAll('.tuner-row').forEach(el => el.remove());
+  panel.querySelectorAll('.tuner-row, .tuner-group, .tuner-foot').forEach(el => el.remove());
   TUNER_ROWS.forEach(row => {
+    if (row.group) {
+      const g = document.createElement('div');
+      g.className = 'tuner-group';
+      g.textContent = row.group;
+      panel.appendChild(g);
+      return;
+    }
+    const fmt = row.fmt || pct;
     const div = document.createElement('div');
     div.className = 'tuner-row';
     const val = VIZ[row.key];
-    div.innerHTML = `<label>${row.label}</label>
-      <input type="range" min="${row.min}" max="${row.max}" step="${row.step}" value="${val}">
-      <output>${row.fmt(val)}</output>`;
+    div.innerHTML = `<label title="${row.hint}">${row.label}</label>
+      <input type="range" min="${row.min}" max="${row.max}" step="${row.step}" value="${val}" aria-label="${row.label}">
+      <output>${fmt(val)}</output>`;
     const input = div.querySelector('input');
     const out = div.querySelector('output');
     input.addEventListener('input', () => {
       VIZ[row.key] = parseFloat(input.value);
-      out.textContent = row.fmt(VIZ[row.key]);
+      out.textContent = fmt(VIZ[row.key]);
       saveViz();
+      markActivePreset();
+    });
+    // Double-click a slider to reset just that one.
+    input.addEventListener('dblclick', () => {
+      VIZ[row.key] = VIZ_DEFAULTS[row.key];
+      input.value = VIZ[row.key];
+      out.textContent = fmt(VIZ[row.key]);
+      saveViz();
+      markActivePreset();
     });
     panel.appendChild(div);
   });
+  const foot = document.createElement('div');
+  foot.className = 'tuner-foot';
+  foot.innerHTML = '<span>悬停名称看说明 · 双击滑杆复位</span><button type="button">快捷键 ?</button>';
+  foot.querySelector('button').addEventListener('click', (e) => { e.stopPropagation(); toggleShortcutHelp(true); });
+  panel.appendChild(foot);
+  markActivePreset();
 }
 buildTunerPanel();
 
@@ -5110,13 +5270,30 @@ async function renderRecommendations() {
     _recCache = songs;
     _renderRecList(songs);
   } catch (e) {
-    // Fall back to the original quiet empty state if the API isn't ready.
-    wrap.innerHTML = `<div id="empty-state">
-      <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor" style="color:rgba(255,255,255,0.12)"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg>
-      <span>搜索你喜欢的音乐</span>
-    </div>`;
+    // Service not reachable (still starting, or port taken): say so, keep
+    // retrying for ~30 s, then offer a manual retry.
+    const unreachable = e.name === 'TimeoutError' || /Failed to fetch|NetworkError/i.test(e.message);
+    if (!unreachable) {
+      wrap.innerHTML = `<div id="empty-state">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor" style="color:rgba(255,255,255,0.12)"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg>
+        <span>搜索你喜欢的音乐</span>
+      </div>`;
+      return;
+    }
+    _recAttempts++;
+    if (_recAttempts <= 12) {
+      wrap.innerHTML = `<div id="service-state"><div class="spinner"></div><span>正在连接网易云音乐服务…</span></div>`;
+      setTimeout(renderRecommendations, 2500);
+    } else {
+      wrap.innerHTML = `<div id="service-state">
+        <span>连不上网易云音乐服务。<br>请检查网络，或者重启 Nebula。</span>
+        <button type="button">重试</button>
+      </div>`;
+      wrap.querySelector('button').addEventListener('click', () => { _recAttempts = 0; renderRecommendations(); });
+    }
   }
 }
+let _recAttempts = 0;
 
 function _renderRecList(songs) {
   const wrap = document.getElementById('playlist-wrap');
