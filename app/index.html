@@ -1510,6 +1510,7 @@
 // Vendored locally — a CDN import here meant the packaged app was fully
 // broken offline (this module holds ALL app logic, not just the visuals).
 import * as THREE from './vendor/three.module.js';
+import { AudioFeatures, BeatDetector, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
 
 // ===================================================================
 // SCENE SETUP
@@ -2523,7 +2524,7 @@ function spawnShockwave(secondary = false) {
   mesh.rotation.z += (Math.random() - 0.5) * 0.5;
   scene.add(mesh);
   // Shockwave lifetime adapts to tempo — fast BPM = shorter waves to prevent pile-up
-  const _swMaxAge = Math.max(24, Math.round(_beatInterval * 60 * (secondary ? 0.85 : 1.15)));
+  const _swMaxAge = Math.max(24, Math.round(beatDetector.interval * 60 * (secondary ? 0.85 : 1.15)));
   shockwaves.push({ mesh, mat, geo, age: 0, maxAge: _swMaxAge, secondary });
 }
 
@@ -2534,6 +2535,14 @@ const audio = document.getElementById('audio');
 let audioCtx = null;
 let analyser = null;
 let dataArray = null;
+// Second analyser with no time smoothing — used only for onset (beat) detection,
+// because the 0.82 smoothing on the display analyser blurs and delays attacks.
+let onsetAnalyser = null;
+let onsetArray = null;
+let audioFeatures = null;
+// Analysis runs ahead of what the listener hears by the output latency
+// (large on Bluetooth); features are read back through this delay line.
+const featureDelay = new DelayLine(1);
 let sourceNode = null;
 let compressor = null;
 let audioConnected = false;
@@ -2554,10 +2563,18 @@ function initAudio() {
     compressor.ratio.setValueAtTime(8, audioCtx.currentTime);
     compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
     compressor.release.setValueAtTime(0.25, audioCtx.currentTime);
+    onsetAnalyser = audioCtx.createAnalyser();
+    onsetAnalyser.fftSize = analyser.fftSize;
+    onsetAnalyser.smoothingTimeConstant = 0;
+    onsetAnalyser.minDecibels = analyser.minDecibels;
+    onsetAnalyser.maxDecibels = analyser.maxDecibels;
     sourceNode.connect(analyser);
+    sourceNode.connect(onsetAnalyser);
     analyser.connect(compressor);
     compressor.connect(audioCtx.destination);
     dataArray = new Uint8Array(analyser.frequencyBinCount);
+    onsetArray = new Uint8Array(onsetAnalyser.frequencyBinCount);
+    audioFeatures = new AudioFeatures(audioCtx.sampleRate, analyser.fftSize);
     audioConnected = true;
   } catch (e) {
     // Visualization is optional — never let Web Audio failures break playback.
@@ -2568,79 +2585,28 @@ function initAudio() {
 
 let audioLevel = 0, bassLevel = 0, midLevel = 0, highLevel = 0;
 let fluxLevel = 0, brightnessLevel = 0;
-let prevDataArray = null;
-// Rolling 90-frame bass history for dynamic beat threshold (~1.5s at 60fps)
-const bassHistory = new Float32Array(90);
-let bassHistIdx = 0;
-// Bass-band spectral flux — the kick-attack signal. Absolute bass level fails
-// on sustained-808 tracks (rap: level never dips → threshold chases it and no
-// beat ever fires); flux spikes on every new attack regardless of level.
+// Kick-band spectral flux (40-150 Hz) — the beat-detection signal.
 let bassFluxLevel = 0;
-const bassFluxHistory = new Float32Array(43);   // ~0.7s local window
-let bassFluxIdx = 0;
-let _prevBassFlux = 0;
 
-function updateAudio() {
-  if (!analyser) return;
+// Analyses this frame, then publishes the features from `delay` seconds ago so
+// the visuals move when the sound reaches the listener, not when it is decoded.
+function updateAudio(dt) {
+  if (!analyser || !audioFeatures) return;
   if (audioCtx.state === 'suspended') audioCtx.resume();
   analyser.getByteFrequencyData(dataArray);
+  onsetAnalyser.getByteFrequencyData(onsetArray);
 
-  const binCount = dataArray.length;
-  const bassBins = Math.floor(binCount * 0.06);   // 0–6%  sub+bass
-  const midBins  = Math.floor(binCount * 0.30);   // 6–30% low-mid
-  const highBins = Math.floor(binCount * 0.70);   // 30–70% hi-mid+presence
-
-  let bassSum = 0, midSum = 0, highSum = 0;
-  for (let i = 0; i < bassBins; i++)          bassSum += dataArray[i];
-  for (let i = bassBins; i < midBins; i++)    midSum  += dataArray[i];
-  for (let i = midBins;  i < highBins; i++)   highSum += dataArray[i];
-  // brightness = air band (70–100%) — controls particle sparkle
-  let brightSum = 0;
-  for (let i = highBins; i < binCount; i++)   brightSum += dataArray[i];
-
-  const rawBass       = Math.pow(bassSum / bassBins / 255, 0.85);
-  const rawMid        = Math.pow(midSum  / (midBins - bassBins) / 255, 0.85);
-  const rawHigh       = Math.pow(highSum / (highBins - midBins) / 255, 0.85);
-  const rawBrightness = Math.pow(brightSum / (binCount - highBins) / 255, 0.75);
-  const rawOverall    = Math.pow((bassSum + midSum + highSum) / binCount / 255, 0.85);
-
-  // Spectral flux = sum of positive spectral changes vs previous frame (onset detector)
-  let fluxSum = 0;
-  let bassFluxSum = 0;
-  if (prevDataArray) {
-    for (let i = 0; i < binCount; i++) {
-      const d = dataArray[i] - prevDataArray[i];
-      if (d > 0) {
-        fluxSum += d;
-        if (i < bassBins) bassFluxSum += d;
-      }
-    }
-  }
-  const rawFlux = Math.min(fluxSum / (binCount * 60), 1.0);
-  const rawBassFlux = Math.min(bassFluxSum / (bassBins * 48), 1.0);
-
-  const atk = 0.68, rel = 0.08;
-  bassLevel       = rawBass       > bassLevel       ? bassLevel       + (rawBass       - bassLevel)       * atk : bassLevel       + (rawBass       - bassLevel)       * rel;
-  midLevel        = rawMid        > midLevel        ? midLevel        + (rawMid        - midLevel)        * atk : midLevel        + (rawMid        - midLevel)        * rel;
-  highLevel       = rawHigh       > highLevel       ? highLevel       + (rawHigh       - highLevel)       * atk : highLevel       + (rawHigh       - highLevel)       * rel;
-  brightnessLevel = rawBrightness > brightnessLevel ? brightnessLevel + (rawBrightness - brightnessLevel) * 0.45 : brightnessLevel + (rawBrightness - brightnessLevel) * 0.08;
-  fluxLevel       = rawFlux       > fluxLevel       ? fluxLevel       + (rawFlux       - fluxLevel)       * 0.70 : fluxLevel       + (rawFlux       - fluxLevel)       * 0.18;
-  audioLevel      = audioLevel    + (rawOverall     - audioLevel)     * 0.15;
-
-  // Update rolling bass history for dynamic beat threshold
-  bassHistory[bassHistIdx] = bassLevel;
-  bassHistIdx = (bassHistIdx + 1) % bassHistory.length;
-
-  // Fast-attack bass flux + rolling local window for the adaptive threshold
-  bassFluxLevel = rawBassFlux > bassFluxLevel
-    ? bassFluxLevel + (rawBassFlux - bassFluxLevel) * 0.85
-    : bassFluxLevel + (rawBassFlux - bassFluxLevel) * 0.25;
-  bassFluxHistory[bassFluxIdx] = bassFluxLevel;
-  bassFluxIdx = (bassFluxIdx + 1) % bassFluxHistory.length;
-
-  // Save this frame's spectrum for next-frame flux
-  if (!prevDataArray) prevDataArray = new Uint8Array(binCount);
-  prevDataArray.set(dataArray);
+  const now = performance.now() / 1000;
+  featureDelay.push(now, audioFeatures.update(dataArray, onsetArray, dt).snapshot());
+  const f = featureDelay.read(now - playbackDelay(audioCtx, VIZ.syncMs));
+  if (!f) return;
+  bassLevel       = f.bass;
+  midLevel        = f.mid;
+  highLevel       = f.high;
+  brightnessLevel = f.bright;
+  fluxLevel       = f.flux;
+  audioLevel      = f.overall;
+  bassFluxLevel   = f.kickFlux;
 }
 
 // ===================================================================
@@ -2657,31 +2623,26 @@ let _themeAccentColor = new THREE.Color(0x3a1280); // default: dark violet match
 const _glowTarget = new THREE.Color(); // scratch for per-frame blended glow target
 
 // Beat detection state
-let prevBass    = 0;
+const beatDetector = new BeatDetector();
+const kickSwell = new KickSwell();
 let beatFlash   = 0;
-let beatCooldown = 0;
 let spherePulse = 0;
 let pendingShockwave2 = 0;
 let _beatShake = 0;
 let _beatHueBurst = 0;
-let _lastBeatTime = 0;
-let _beatInterval = 0.50; // estimated seconds between beats (starts at 120 BPM)
 let _corePulsePhase = 0;
 let _orbitSpinBoost = 0;
 
-// Struck-tuning-fork ring: on each beat the radius oscillates in/out at
-// RING_FREQ Hz with exponentially decaying amplitude (first swing biggest),
-// distinct from the smooth band-level breathing.
-let _ringAmp = 0;
-let _ringPhase = 0;
+// Kick swell: on each beat the radius pushes out quickly and eases back,
+// settling just before the next expected beat (see KickSwell). Replaces the old
+// free-running 6-18 Hz "tuning fork" oscillation, which was not tied to the music.
 // ── User-tunable visualization parameters (节奏调节器) ────────────────
 // All strike/coupling coefficients are multiplied by these; persisted so the
 // user's taste survives restarts. 1 = the shipped default feel.
 const VIZ_DEFAULTS = {
   beat:      1,    // 打击强度 — flash/pulse/shake per hit
-  ring:      1,    // 震颤幅度 — radius oscillation amplitude
-  ringFreq:  11,   // 震颤频率 Hz
-  ringDecay: 5.5,  // 震颤衰减 /s (bigger = stops sooner)
+  ring:      1,    // 鼓点膨胀 — radius swell on each kick
+  syncMs:    0,    // 同步微调 — extra visual delay in ms (+ = later), on top of measured output latency
   spike:     1,    // 尖刺幅度 — surface spikes
   radius:    1,    // 呼吸幅度 — band-level radius follow
   sens:      1,    // 鼓点灵敏度 — higher = more beats detected
@@ -2943,52 +2904,34 @@ function animate() {
   const delta = Math.min(clock.getDelta(), 0.05);
   time += delta;
 
-  updateAudio();
+  updateAudio(delta);
 
-  // ── Beat onset detection: bass-band spectral flux + adaptive threshold ──
-  // Standard visualizer technique (flux = positive spectral change = attack
-  // transients). Unlike absolute bass level, this fires on every kick even in
-  // sustained-808 rap where the level never dips below its own average.
-  if (beatCooldown > 0) beatCooldown--;
-  let _fluxMean = 0;
-  for (let i = 0; i < bassFluxHistory.length; i++) _fluxMean += bassFluxHistory[i];
-  _fluxMean /= bassFluxHistory.length;
-  const fluxThreshold = Math.max(_fluxMean * 1.45, 0.045) / Math.max(VIZ.sens, 0.25);
-  const onBeat = bassFluxLevel > fluxThreshold && bassFluxLevel > _prevBassFlux * 1.05 && beatCooldown === 0;
-  // Hit strength 0..1.6 — how far this attack rises above the local average
-  const beatStrength = onBeat
-    ? Math.min(0.5 + (bassFluxLevel - fluxThreshold) / (fluxThreshold + 0.02), 1.6)
-    : 0;
+  // ── Beat onset detection: kick-band (40-150 Hz) spectral flux + adaptive threshold ──
+  // Flux = positive spectral change = attack transients, so it fires on every
+  // kick even under a sustained 808. Restricting it to the kick band stops
+  // vocals and snares from triggering extra pulses between beats.
+  const { onBeat, strength: beatStrength } = beatDetector.update(bassFluxLevel, time, delta, VIZ.sens);
   if (onBeat) {
     beatFlash     = Math.min((0.26 + beatStrength * 0.20) * VIZ.beat, 0.85);
     spherePulse   = (0.15 + beatStrength * 0.10) * VIZ.beat;
     _beatShake    = (0.28 + beatStrength * 0.22) * VIZ.camera;
     _beatHueBurst = 0.3;
-    // Adaptive cooldown — tracks actual beat interval so fast songs stay locked
-    if (_lastBeatTime > 0) {
-      _beatInterval = _beatInterval * 0.82 + (time - _lastBeatTime) * 0.18;
-    }
-    _lastBeatTime = time;
-    beatCooldown = Math.max(6, Math.round(_beatInterval * 60 * 0.38));
     // Phase nudge: small jolt in the breathing cycle — creates a visual "heartbeat" shudder
     _breathePhase  += 0.20;
     _breathe2Phase += 0.32;
     // Orbital tilt jolt — rings tip toward viewer on each beat, spring back via lerp
     orbitGroup.rotation.x += 0.10;
     _orbitSpinBoost = 1.0;
-    // Strike the tuning fork: ring amplitude scales with hit strength
-    _ringAmp = Math.min((0.04 + beatStrength * 0.045) * VIZ.ring, 0.20);
-    _ringPhase = 0;
-    // Shockwave rings removed per user request — the radius ring IS the beat cue.
+    // Kick swell: size scales with hit strength, length with the measured tempo
+    kickSwell.strike(Math.min((0.04 + beatStrength * 0.045) * VIZ.ring, 0.20), beatDetector.interval);
     pendingShockwave2 = 0;
   }
   if (pendingShockwave2 > 0) pendingShockwave2 = 0;
-  prevBass    = bassLevel;
-  _prevBassFlux = bassFluxLevel;
-  beatFlash     *= 0.88; // slower decay → more sustained beat punch (was 0.82)
-  spherePulse   *= 0.90;
-  _beatShake    *= 0.75;
-  _beatHueBurst *= 0.84;
+  // Decays are frame-rate independent (tuned at 60 fps).
+  beatFlash     *= frameDecay(0.88, delta);
+  spherePulse   *= frameDecay(0.90, delta);
+  _beatShake    *= frameDecay(0.75, delta);
+  _beatHueBurst *= frameDecay(0.84, delta);
 
   // ── Core sphere — idle breathing + audio reactivity ───────────────
   // Integrated phase so rate change is seamless (no jump when audio energy changes)
@@ -3004,10 +2947,8 @@ function animate() {
   // render, so bar big = swing big, bar small = swing small. Uniform scale
   // on all axes keeps the silhouette a perfect circle.
   const bandRadial = (bassLevel * 0.075 + midLevel * 0.025 + highLevel * 0.012) * VIZ.radius;
-  // Damped ring oscillation (in AND out) layered on top — the beat "strike"
-  _ringPhase += delta * VIZ.ringFreq * Math.PI * 2;
-  _ringAmp *= Math.exp(-VIZ.ringDecay * delta);
-  const ring = Math.sin(_ringPhase) * _ringAmp;
+  // Beat-locked swell layered on top — the kick "strike"
+  const ring = kickSwell.update(delta);
   const sScale = Math.max(0.91, Math.min(1.0 + _breathe * 0.45 + bandRadial + ring, 1.12));
   sphere.scale.set(sScale, sScale, sScale);
 
@@ -4072,9 +4013,8 @@ document.getElementById('btn-visual')?.addEventListener('click', (e) => {
 // ── 节奏调节器 panel ─────────────────────────────────────────────
 const TUNER_ROWS = [
   { key: 'beat',      label: '打击强度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'ring',      label: '震颤幅度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
-  { key: 'ringFreq',  label: '震颤频率', min: 6,   max: 18, step: 1,    fmt: v => v + 'Hz' },
-  { key: 'ringDecay', label: '震颤衰减', min: 3,   max: 10, step: 0.5,  fmt: v => v.toFixed(1) },
+  { key: 'ring',      label: '鼓点膨胀', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
+  { key: 'syncMs',    label: '同步微调', min: -150, max: 300, step: 10, fmt: v => (v > 0 ? '+' : '') + v + 'ms' },
   { key: 'spike',     label: '尖刺幅度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'radius',    label: '呼吸幅度', min: 0,   max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },
   { key: 'sens',      label: '鼓点灵敏', min: 0.5, max: 2,  step: 0.05, fmt: v => Math.round(v * 100) + '%' },

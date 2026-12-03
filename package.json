@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
-    "check": "node --check main.js && node --check lib/main-helpers.js",
+    "check": "node --check main.js && node --check lib/main-helpers.js && node --check app/audio-analysis.js",
     "predist": "rm -rf api-staging && mkdir -p api-staging && cd api-staging && npm init -y > /dev/null 2>&1 && npm pkg set overrides.music-metadata=11.14.0 && npm i --omit=dev --no-audit --no-fund NeteaseCloudMusicApi@4.32.0",
     "dist": "electron-builder --mac --dir"
   },
