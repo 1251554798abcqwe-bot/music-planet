@@ -183,6 +183,7 @@ test('TempoEstimator is not fooled by syncopation (the 4/3 trap)', () => {
 test('TempoEstimator: nothing from silence, steady value from update(), reset clears', () => {
   const quiet = new TempoEstimator(); for (let i = 0; i < 900; i++) quiet.push(1 / 60, 0);
   assert.equal(quiet.estimate(), null);
+  assert.equal(runRhythm(120, 5, [[0, 1], [1, 1], [2, 1], [3, 1]]).estimate(), null, 'needs about 7 s of music first');
   const est = runRhythm(96, 12, [[0, 1], [1, 0.7], [2, 1], [3, 0.7]]);
   const a = est.update(), b = est.update();
   assert.ok(Math.abs(a - 96) < 2 && Math.abs(b - a) < 0.5);

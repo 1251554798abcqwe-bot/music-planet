@@ -3811,7 +3811,8 @@ function updateAnime(delta, time, m) {
   // while the music is paused.
   if (anime.anim) {
     if (!audio.paused) anime.animClock += delta;
-    const locked = !audio.paused && tempo.confidence(time) > 0.5;
+    // Locked as soon as the song's tempo is measured (the grid's phase comes from the kicks).
+    const locked = !audio.paused && tempoEst.bpm > 0 && !tempo.awaiting;
     const f = syncedFrame(anime.anim.durations, { locked, seconds: tempo.period, position: tempo.beatIndex(time) + tempo.phase(time) }, anime.animClock);
     if (f !== anime.animFrame) {
       anime.animFrame = f;
@@ -3840,7 +3841,7 @@ window.__nebulaDebug = {
   get rawKick() { return audioFeatures ? audioFeatures.kickFlux : 0; },   // undelayed: the sound being analysed now
   get latency() { return { output: audioCtx?.outputLatency, base: audioCtx?.baseLatency, syncMs: VIZ.syncMs, visualDelay: playbackDelay(audioCtx, VIZ.syncMs, LOOKAHEAD, REACTION_LEAD), sampleRate: audioCtx?.sampleRate }; },
   get orbRot() { return [sphere.rotation.x, sphere.rotation.y]; },
-  get animeFrame() { return anime.animFrame; }, get tempoLocked() { return tempo.confidence(time) > 0.5; },
+  get animeFrame() { return anime.animFrame; }, get tempoLocked() { return tempoEst.bpm > 0 && !tempo.awaiting; },
   // Both decks: which is current, where it is, and its fade gain right now.
   get decks() { return DECKS.map(el => ({ current: el === audio, playing: !el.paused && !el.ended, t: +el.currentTime.toFixed(2), gain: +(deckGain.get(el)?.gain.value ?? el._level ?? 1).toFixed(3) })); },
 };
@@ -4818,7 +4819,7 @@ function tickImmersiveLyrics(t) {
   if (!box || !immersive.on) { if (countIn.on || countIn.target) setCountIn(null); return; }
   // Three beats of this song (when the tempo is known), kept between 1.2 and
   // 2.4 s; otherwise 0.6 s per number. Lyric time runs at the playback rate.
-  const _beat = tempo.confidence(time) > 0.5 ? Math.min(0.8, Math.max(0.4, tempo.period)) : 0.6;
+  const _beat = tempoEst.bpm > 0 && !tempo.awaiting ? Math.min(0.8, Math.max(0.4, tempo.period)) : 0.6;
   countIn.step = _beat;
   setCountIn(!audio.paused && state.lyrics.length ? countdownAt(state.lyrics, t, 3 * _beat * playSpeed.rate, 6 * playSpeed.rate) : null);
   const i = state.lyrics.length ? activeLineIndex(state.lyrics, t) : -1;

@@ -293,7 +293,9 @@ export class TempoEstimator {
   /** Raw estimate for the current window: { bpm, score } or null (too little signal). */
   estimate() {
     const { filled, n, rate, x, acf } = this;
-    if (filled < rate * 5) return null;
+    // Under ~7 s the window holds too few bars; early guesses were often the
+    // 4/3 error (128 for a 96 BPM song in its first seconds).
+    if (filled < rate * 7) return null;
     let mean = 0;
     for (let i = 0; i < filled; i++) { x[i] = this.buf[(this.w - filled + i + n) % n]; mean += x[i]; }
     mean /= filled;
