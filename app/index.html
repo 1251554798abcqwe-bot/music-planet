@@ -75,7 +75,7 @@
     filter: blur(48px) saturate(1.5);
     opacity: 0.3;
   }
-  #anime-frame img, #anime-frame video {
+  #anime-frame img, #anime-frame video, #anime-frame canvas {
     display: block; max-width: 40vw; max-height: 46vh; border-radius: 18px;
     -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
                         linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
@@ -84,7 +84,9 @@
                 linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
     mask-composite: intersect;
   }
-  #anime-frame img.hidden, #anime-frame video.hidden { display: none; }
+  #anime-frame img.hidden, #anime-frame video.hidden, #anime-frame canvas.hidden { display: none; }
+  /* Small pixel-art animations are enlarged with crisp pixels and no edge feathering. */
+  #anime-frame canvas.pixel { height: 38vh; width: auto; max-width: 60vw; image-rendering: pixelated; -webkit-mask-image: none; mask-image: none; border-radius: 0; }
   #anime-empty {
     position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%);
     pointer-events: auto; cursor: pointer; text-align: center;
@@ -605,6 +607,7 @@
   body.immersive #bottom-bar  { opacity: 0; transform: translateY(18px);  pointer-events: none; }
   body.immersive.show-ui #bottom-bar { opacity: 1; transform: none; pointer-events: auto; }
   body.immersive:not(.show-ui) { cursor: none; }
+  body.immersive:not(.show-ui) #three-canvas { cursor: none !important; }
 
   #immersive-lyrics {
     position: fixed; left: 8vw; right: 8vw; bottom: 7vh;
@@ -635,39 +638,36 @@
   #immersive-title .t { font-size: 22px; font-weight: 800; color: #fff; }
   #immersive-title .a { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(255,255,255,0.55); margin-top: 4px; }
 
-  /* Count-in (full screen only): 3-2-1 before singing starts after the intro
-     or a long gap. The frame darkens at the edges and the camera moves in, so
-     the song pulls you in; the number breathes with the kick. */
+  /* Count-in (full screen only). Each number lasts one beat of the song, so
+     3-2-1 lands on the rhythm, and it is drawn as light in the sky rather than
+     as a control on top of the picture: a very large, soft numeral in the
+     cover's colour, screen-blended over the scene, behind the lyrics. */
   #im-focus {
     position: fixed; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
-    background: radial-gradient(ellipse 62% 58% at 50% 46%, transparent 38%, rgba(2,0,8,0.78) 100%);
+    background: radial-gradient(ellipse 66% 62% at 50% 46%, transparent 42%, rgba(2,0,8,0.5) 100%);
   }
   #im-countdown {
-    position: fixed; left: 50%; top: 45%; width: 24vh; height: 24vh;
-    transform: translate(-50%, -50%) scale(calc(1 + var(--kick, 0) * 0.35));
-    z-index: 6; pointer-events: none; opacity: 0; transition: opacity 0.5s ease;
-    display: flex; align-items: center; justify-content: center;
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    display: flex; align-items: center; justify-content: center; padding-bottom: 8vh;
+    opacity: 0; transition: opacity 0.35s ease;
+    mix-blend-mode: screen;
+    transform: scale(calc(1 + var(--kick, 0) * 0.12));
   }
   body.immersive.counting #im-countdown { opacity: 1; }
   body.immersive.counting #immersive-lyrics { opacity: 0; }   /* the last line steps aside for the count */
-  #im-countdown svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
-  #im-countdown circle { fill: none; stroke-width: 1.6; }
-  #im-countdown .track { stroke: rgba(255,255,255,0.10); }
-  #im-countdown .arc {
-    stroke: var(--accent2, #b070ff); stroke-linecap: round;
-    filter: drop-shadow(0 0 6px var(--accent2, #b070ff));
-  }
+  #im-countdown svg { display: none; }
   #im-countdown .num {
-    font-size: 11vh; font-weight: 200; color: #fff; line-height: 1;
+    font-size: 64vh; font-weight: 800; line-height: 1; letter-spacing: -0.04em;
     font-variant-numeric: tabular-nums;
-    text-shadow: 0 0 28px var(--accent-glow, rgba(122,44,255,0.5)), 0 2px 18px rgba(0,0,0,0.5);
+    color: var(--accent2, #b070ff); opacity: 0.16;
+    filter: blur(1.5px);
+    text-shadow: 0 0 60px var(--accent2, #b070ff), 0 0 140px var(--accent, #7a2cff);
   }
-  #im-countdown .num.pop { animation: cdIn 0.95s cubic-bezier(0.22, 1, 0.36, 1); }
+  #im-countdown .num.pop { animation: cdIn var(--cd-beat, 0.5s) cubic-bezier(0.22, 1, 0.36, 1) both; }
   @keyframes cdIn {
-    0%   { opacity: 0; transform: scale(1.35); filter: blur(8px); }
-    35%  { opacity: 1; transform: scale(1); filter: blur(0); }
-    80%  { opacity: 1; }
-    100% { opacity: 0.55; transform: scale(0.94); }
+    0%   { opacity: 0;    transform: scale(1.10); filter: blur(10px); }
+    30%  { opacity: 0.20; transform: scale(1);    filter: blur(1.5px); }
+    100% { opacity: 0.07; transform: scale(0.985); filter: blur(2.5px); }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1553,6 +1553,7 @@
   <div id="anime-glow"></div>
   <div id="anime-frame">
     <img id="anime-img" class="hidden" alt="">
+    <canvas id="anime-gif" class="hidden"></canvas>
     <video id="anime-video" class="hidden" muted loop playsinline></video>
   </div>
   <div id="anime-empty" class="hidden" role="button" tabindex="0">
@@ -1851,8 +1852,8 @@ import { bestOf, UrlCache } from './song-loader.js';
 import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP } from './crossfade.js';
 import { createGalaxy, createAurora, easePresence } from './visual-modes.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
-import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES } from './anime-stage.js';
-import { AudioFeatures, BeatDetector, TempoTracker, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
+import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES, decodeAnimation, syncedFrame } from './anime-stage.js';
+import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
 // ===================================================================
 // SCENE SETUP
@@ -3277,6 +3278,11 @@ let audioFeatures = null;
 // (large on Bluetooth); features are read back through this delay line.
 const featureDelay = new DelayLine(1);
 let sourceNode = null;
+let lookaheadNode = null;
+const tempoEst = new TempoEstimator();
+let _tempoTick = 0;
+// Position of the sound being HEARD now (the output runs LOOKAHEAD behind the decks).
+function heardTime() { return Math.max(0, audio.currentTime - (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0)); }
 let compressor = null;
 let audioConnected = false;
 
@@ -3311,7 +3317,12 @@ function initAudio() {
     onsetAnalyser.maxDecibels = analyser.maxDecibels;
     sourceNode.connect(analyser);
     sourceNode.connect(onsetAnalyser);
-    analyser.connect(compressor);
+    // Output path: mix → look-ahead delay → compressor → speakers. The analysers
+    // tap the mix before the delay (see LOOKAHEAD in audio-analysis.js).
+    lookaheadNode = audioCtx.createDelay(0.5);
+    lookaheadNode.delayTime.value = LOOKAHEAD;
+    sourceNode.connect(lookaheadNode);
+    lookaheadNode.connect(compressor);
     compressor.connect(audioCtx.destination);
     dataArray = new Uint8Array(analyser.frequencyBinCount);
     onsetArray = new Uint8Array(onsetAnalyser.frequencyBinCount);
@@ -3341,7 +3352,13 @@ function updateAudio(dt) {
 
   const now = performance.now() / 1000;
   featureDelay.push(now, audioFeatures.update(dataArray, onsetArray, dt).snapshot());
-  const f = featureDelay.read(now - playbackDelay(audioCtx, VIZ.syncMs));
+  // Tempo: the whole mix's rhythm goes into the estimator while music plays;
+  // twice a second its steady value becomes the beat grid's period.
+  if (!audio.paused) {
+    tempoEst.push(dt, audioFeatures.rawFlux);
+    if ((_tempoTick += dt) >= 0.5) { _tempoTick = 0; const bpm = tempoEst.update(); if (bpm) tempo.setPeriod(60 / bpm, time); }
+  }
+  const f = featureDelay.read(now - playbackDelay(audioCtx, VIZ.syncMs, LOOKAHEAD, REACTION_LEAD));
   if (!f) return;
   bassLevel       = f.bass;
   midLevel        = f.mid;
@@ -3364,10 +3381,12 @@ const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: 
 let _immBlend = 0;   // 0..1, eased in animate() for the camera move
 const playSpeed = { rate: 1, pitch: false, eased: 1 };
 let _warmFrames = 4;
+// Drag on the scene to turn the centre-piece by hand (orb, or the galaxy disc).
+const grab = { down: false, x: 0, y: 0, t: 0, vx: 0, vy: 0, moved: 0 };
 let _modeFadeUntil = 0;   // both canvases render until this time during a mode crossfade
 if (localStorage.getItem('mp_roma') === '0') document.body.classList.add('no-roma');
 // Count-in: target set by tickImmersiveLyrics, eased in animate().
-const countIn = { target: 0, blend: 0, flash: 0, n: 0, on: false, focusOp: -1 };
+const countIn = { target: 0, blend: 0, flash: 0, n: 0, on: false, focusOp: -1, step: 0.6 };
 const clock = new THREE.Clock();
 
 // Reusable HSL scratch objects — avoids per-frame GC allocations
@@ -3697,6 +3716,8 @@ const anime = {
   glow: document.getElementById('anime-glow'),
   img: document.getElementById('anime-img'),
   video: document.getElementById('anime-video'),
+  gif: document.getElementById('anime-gif'),
+  anim: null, animFrame: -1, animClock: 0, showToken: 0,
   empty: document.getElementById('anime-empty'),
   input: document.getElementById('anime-file'),
   changeBtn: document.getElementById('anime-change'),
@@ -3715,6 +3736,20 @@ const anime = {
     // The glow is the picture itself, blurred; videos glow in the accent colour.
     this.glow.style.backgroundImage = isVid ? 'radial-gradient(circle, var(--accent2, #b070ff), transparent 70%)' : `url("${this.url}")`;
     this.empty.classList.add('hidden');
+    // Animated images (GIF, animated WebP/PNG): decode the frames so they can
+    // be shown by the beat clock (see updateAnime). Until that is ready, and
+    // for anything that cannot be decoded, the plain <img> plays as usual.
+    const token = ++this.showToken;
+    if (this.anim) { this.anim.frames.forEach(f => f.close?.()); this.anim = null; }
+    this.gif.classList.add('hidden');
+    if (!isVid && /gif|webp|apng|png/.test(type)) decodeAnimation(blob).then(anim => {
+      if (!anim) return;
+      if (token !== this.showToken) { anim.frames.forEach(f => f.close?.()); return; }
+      this.anim = anim; this.animFrame = -1;
+      this.gif.width = anim.width; this.gif.height = anim.height;
+      this.gif.classList.toggle('pixel', Math.max(anim.width, anim.height) <= 160);
+      this.gif.classList.remove('hidden'); this.img.classList.add('hidden');
+    });
   },
   async use(file) {
     if (!isSupportedMedia(file)) { showToast('请选择图片、GIF 或 mp4 / webm 视频'); return; }
@@ -3771,6 +3806,21 @@ function updateAnime(delta, time, m) {
   anime.frame.style.filter = `brightness(${mv.bright.toFixed(3)})`;
   anime.glow.style.transform = `translate(-50%, calc(-50% + ${mv.bob.toFixed(1)}px)) scale(${(mv.scale * 1.12).toFixed(4)})`;
   anime.glow.style.opacity = (mv.glow * (anime.url ? 0.85 : 0)).toFixed(3);
+  // Animated picture: frames follow the beat (one loop = a whole number of
+  // beats, restarting on the beat) once the tempo is locked; it holds still
+  // while the music is paused.
+  if (anime.anim) {
+    if (!audio.paused) anime.animClock += delta;
+    // Locked as soon as the song's tempo is measured (the grid's phase comes from the kicks).
+    const locked = !audio.paused && tempoEst.bpm > 0 && !tempo.awaiting;
+    const f = syncedFrame(anime.anim.durations, { locked, seconds: tempo.period, position: tempo.beatIndex(time) + tempo.phase(time) }, anime.animClock);
+    if (f !== anime.animFrame) {
+      anime.animFrame = f;
+      const g = anime.gif.getContext('2d');
+      g.clearRect(0, 0, anime.gif.width, anime.gif.height);
+      g.drawImage(anime.anim.frames[f], 0, 0);
+    }
+  }
   // A video loop plays only while the music does.
   if (anime.kind === 'video') {
     if (audio.paused && !anime.video.paused) anime.video.pause();
@@ -3786,6 +3836,12 @@ window.__nebulaDebug = {
   get bass() { return _dbg.bass; }, get kicks() { return _dbg.kicks; },
   get bpm() { return tempo.bpm; },
   get level() { return audioLevel; },
+  get tempoEst() { return tempoEst.bpm; },
+  get rawOnsets() { const f = audioFeatures; return f ? [f.rawFlux, f.rawKick, f.rawSnare, f.rawHat] : [0, 0, 0, 0]; },
+  get rawKick() { return audioFeatures ? audioFeatures.kickFlux : 0; },   // undelayed: the sound being analysed now
+  get latency() { return { output: audioCtx?.outputLatency, base: audioCtx?.baseLatency, syncMs: VIZ.syncMs, visualDelay: playbackDelay(audioCtx, VIZ.syncMs, LOOKAHEAD, REACTION_LEAD), sampleRate: audioCtx?.sampleRate }; },
+  get orbRot() { return [sphere.rotation.x, sphere.rotation.y]; },
+  get animeFrame() { return anime.animFrame; }, get tempoLocked() { return tempoEst.bpm > 0 && !tempo.awaiting; },
   // Both decks: which is current, where it is, and its fade gain right now.
   get decks() { return DECKS.map(el => ({ current: el === audio, playing: !el.paused && !el.ended, t: +el.currentTime.toFixed(2), gain: +(deckGain.get(el)?.gain.value ?? el._level ?? 1).toFixed(3) })); },
 };
@@ -3887,6 +3943,14 @@ function animate() {
   const ring = kickSwell.update(delta);
   sphere.rotation.y += delta * (0.10 * playSpeed.eased + ring * 2.2);
   sphere.rotation.x += delta * (0.03 * playSpeed.eased + ring * 0.6);
+  // Drag-to-spin: after release the orb coasts on the throw and eases back
+  // into its own steady turn (about 1.5 s).
+  if (!grab.down && (grab.vx || grab.vy)) {
+    sphere.rotation.y += grab.vx * delta; sphere.rotation.x += grab.vy * delta;
+    galaxy.nudge(grab.vx * delta, 0);
+    const k = Math.exp(-delta / 0.9); grab.vx *= k; grab.vy *= k;
+    if (Math.abs(grab.vx) + Math.abs(grab.vy) < 0.01) grab.vx = grab.vy = 0;
+  }
   // Radius follows the EQ band levels 1:1 — same variables the mini bars
   // render, so bar big = swing big, bar small = swing small. Uniform scale
   // on all axes keeps the silhouette a perfect circle.
@@ -4235,7 +4299,7 @@ function animate() {
   // Camera: slow, steady drift only (no shake, no punch) — calm-motion rule.
   camera.position.x = Math.sin(time * 0.11) * 0.32 * _immBlend + Math.sin(time * 0.23) * 0.09;
   camera.position.y = 1.2 + Math.cos(time * 0.29) * 0.055;
-  countIn.blend += (countIn.target - countIn.blend) * (1 - Math.exp(-delta / (countIn.target > countIn.blend ? 0.7 : 0.45)));
+  countIn.blend += (countIn.target - countIn.blend) * (1 - Math.exp(-delta / (countIn.target > countIn.blend ? 0.4 : 0.45)));
   countIn.flash *= Math.exp(-delta / 0.5);
   // The count-in moves the camera in a little further and darkens the edges.
   camera.position.z = 4.2 - 0.3 * _immBlend - 0.35 * countIn.blend;
@@ -4385,7 +4449,16 @@ async function api(path) {
 }
 
 async function searchSongs(q) {
-  const data = await api(`/search?keywords=${encodeURIComponent(q)}&limit=30&type=1`);
+  // /cloudsearch returns each song with its album cover (al.picUrl) and
+  // duration; the older /search has neither cover nor dt, which left the
+  // result list without thumbnails. It stays as the fallback.
+  const kw = encodeURIComponent(q);
+  try {
+    const data = await api(`/cloudsearch?keywords=${kw}&limit=30&type=1`);
+    const songs = data.result?.songs;
+    if (songs?.length) return songs;
+  } catch (_) { /* fall back */ }
+  const data = await api(`/search?keywords=${kw}&limit=30&type=1`);
   return data.result?.songs || [];
 }
 
@@ -4493,7 +4566,7 @@ function layoutLyrics(immediate = false) {
 
 function syncLyrics() {
   if (!state.lyrics.length) return;
-  const idx = activeLineIndex(state.lyrics, audio.currentTime);
+  const idx = activeLineIndex(state.lyrics, heardTime());
   if (idx !== state.currentLyricIndex) {
     state.currentLyricIndex = idx;
     renderLyricHighlight(idx);
@@ -4513,9 +4586,9 @@ function renderLyricHighlight(activeIdx) {
 // Per-frame: karaoke fill of the sung line and the interlude dots. Cheap —
 // only the active line's words are touched.
 function tickLyrics() {
-  if (immersive.on || countIn.on || countIn.target) tickImmersiveLyrics(audio.currentTime);
+  if (immersive.on || countIn.on || countIn.target) tickImmersiveLyrics(heardTime());
   if (!state.lyrics.length || !lyricView.els.length) return;
-  const t = audio.currentTime;
+  const t = heardTime();
   syncLyrics();
   const i = lyricView.active;
   if (i >= 0) {
@@ -4674,6 +4747,35 @@ document.getElementById('btn-immersive')?.addEventListener('click', (e) => {
   setImmersive(!immersive.on);
 });
 document.getElementById('three-canvas')?.addEventListener('dblclick', () => setImmersive(!immersive.on));
+(function setupGrab() {
+  const el = document.getElementById('three-canvas');
+  const RAD_PER_PX = 0.0065;
+  el.style.cursor = 'grab';
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    grab.down = true; grab.x = e.clientX; grab.y = e.clientY; grab.t = performance.now(); grab.vx = grab.vy = 0; grab.moved = 0;
+    el.setPointerCapture(e.pointerId); el.style.cursor = 'grabbing';
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!grab.down) return;
+    const now = performance.now(), dt = Math.max(0.004, (now - grab.t) / 1000);
+    const dx = (e.clientX - grab.x) * RAD_PER_PX, dy = (e.clientY - grab.y) * RAD_PER_PX;
+    grab.x = e.clientX; grab.y = e.clientY; grab.t = now; grab.moved += Math.abs(dx) + Math.abs(dy);
+    sphere.rotation.y += dx; sphere.rotation.x += dy;
+    galaxy.nudge(dx, dy * 0.5);
+    // Smoothed throw velocity (rad/s), capped so a flick cannot blur the orb.
+    grab.vx = Math.max(-9, Math.min(9, grab.vx * 0.6 + (dx / dt) * 0.4));
+    grab.vy = Math.max(-9, Math.min(9, grab.vy * 0.6 + (dy / dt) * 0.4));
+  });
+  const end = (e) => {
+    if (!grab.down) return;
+    grab.down = false; el.style.cursor = 'grab';
+    try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (performance.now() - grab.t > 120) grab.vx = grab.vy = 0;   // held still before letting go: no throw
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+})();
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && immersive.on) setImmersive(false);
 });
@@ -4707,15 +4809,19 @@ function setCountIn(cd) {
     countIn.n = cd.n;
     const num = document.querySelector('#im-countdown .num');
     num.textContent = cd.n;
+    num.style.setProperty('--cd-beat', countIn.step.toFixed(2) + 's');
     num.classList.remove('pop'); void num.offsetWidth; num.classList.add('pop');
   }
-  _cdArc().setAttribute('stroke-dashoffset', (351.86 * (1 - cd.progress)).toFixed(1));
 }
 
 function tickImmersiveLyrics(t) {
   const box = document.getElementById('immersive-lyrics');
   if (!box || !immersive.on) { if (countIn.on || countIn.target) setCountIn(null); return; }
-  setCountIn(!audio.paused && state.lyrics.length ? countdownAt(state.lyrics, t, 3 * playSpeed.rate, 6 * playSpeed.rate) : null);
+  // Three beats of this song (when the tempo is known), kept between 1.2 and
+  // 2.4 s; otherwise 0.6 s per number. Lyric time runs at the playback rate.
+  const _beat = tempoEst.bpm > 0 && !tempo.awaiting ? Math.min(0.8, Math.max(0.4, tempo.period)) : 0.6;
+  countIn.step = _beat;
+  setCountIn(!audio.paused && state.lyrics.length ? countdownAt(state.lyrics, t, 3 * _beat * playSpeed.rate, 6 * playSpeed.rate) : null);
   const i = state.lyrics.length ? activeLineIndex(state.lyrics, t) : -1;
   if (i !== immersive.shownLine) {
     immersive.shownLine = i;
@@ -5096,6 +5202,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     started = true;
     _startInFlight = 0;
     _corsRetriedSrc = '';
+    tempoEst.reset();   // new song, new tempo (known again after ~5 s)
+    tempo.awaitTempo();
 
     // Blend: equal-power, the same length both ways.
     const overlap = wasPlaying ? Math.max(0.05, opts.overlap ?? MANUAL_OVERLAP) : 0;

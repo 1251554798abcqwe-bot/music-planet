@@ -126,10 +126,9 @@ unit-tested in `test/audio-analysis.test.mjs`.
   original drawing.)
 
   ![动漫 mode](docs/media/anime-mode.jpg)
-- **Count-in (full screen).** In immersive mode, the last three seconds
-  before singing starts (after the intro or any gap of 6 s or more) show a
-  3-2-1 with a closing ring; the edges darken and the camera moves in, and the
-  first line arrives with a soft bloom. The number pulses with the kick.
+- **Count-in (full screen).** In immersive mode, 3-2-1 appears just before
+  singing starts (after the intro or any gap of 6 s or more); the edges darken
+  a little, the camera moves in, and the first line arrives with a soft bloom.
 - **Speed.** The `1×` button (or `[` / `]`, `\` to reset) plays at 0.75× to
   1.5×. Visuals, beat clock and lyrics follow by themselves because they read
   the speed-changed audio; the orb's own drift slows or quickens too. "音调跟着
@@ -181,6 +180,30 @@ unit-tested in `test/audio-analysis.test.mjs`.
   a mix round the hue wheel for neighbouring colours and a pale tint of the
   main colour for contrasting ones; near-greyscale covers become pale, soft
   tones instead of brown.
+- **On the beat (look-ahead).** The sound goes to the speakers 100 ms after it
+  is analysed (a `DelayNode` on the output path), so the visuals know about a
+  kick before it is heard. Reactions start 45 ms early and peak on the kick,
+  instead of starting at the moment of detection and landing late. Lyrics use
+  the heard position, so they stay where they were.
+- **GIFs that dance in time.** In 动漫 mode an animated image (GIF, animated
+  WebP/PNG) is decoded into frames and shown by the beat clock: one loop spans
+  a whole number of beats (the count closest to its natural length) and
+  restarts on a beat. Without a locked tempo it plays at its own speed; small
+  pixel art is enlarged with crisp pixels.
+- **Drag to spin.** Drag the orb (or the galaxy) to turn it by hand; let go and
+  it coasts, then eases back into its own steady turn.
+- **Count-in, quieter.** Each number lasts one beat of the song (1.2–2.4 s in
+  all) and is drawn as a very large, soft numeral of light in the sky rather
+  than a ring in front of the picture.
+- **Tempo from the whole mix.** The beat period comes from the
+  autocorrelation of the full-band onset strength over the last 10 s, scored
+  at 1×, 2×, 3× and 4× each candidate lag so 4/3 and 3/2 mistakes lose. On
+  five real songs the old estimate (gaps between detected kicks) wandered
+  between 68 and 174 BPM inside one song; the new one held within 1 BPM of
+  the listed tempo for four of them and at half-time for the fifth. Detected
+  kicks now only set the phase of the grid.
+- **Search results have covers.** Search uses `/cloudsearch`, which returns
+  each song's album art and duration (`/search` stays as the fallback).
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.
@@ -219,7 +242,7 @@ npm run install:mac
 ```
 
 Builds Nebula and copies it to `~/Applications/Nebula.app` (a previous copy is
-kept alongside, renamed with a date). Open it from Launchpad or Spotlight.
+moved to the Trash). Open it from Launchpad or Spotlight.
 
 ## Build a distributable
 

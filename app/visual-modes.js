@@ -139,13 +139,17 @@ export function createGalaxy(THREE, { count = 9000, glowTexture = null } = {}) {
     group.add(haze);
   }
   group.visible = false;
-  let presence = 0;
+  let presence = 0, tilt = 0;
   const tmp = new THREE.Color();
   return {
     object: group,
     setPresence(p) { presence = easePresence(p); uniforms.uPresence.value = presence; group.visible = presence > 0.003; },
+    /** Listener drag: turn the disc (radians) and tip it a little; the tilt eases back in update(). */
+    nudge(turn, tip) { uniforms.uPhase.value += turn * 0.8; tilt = Math.max(-0.5, Math.min(0.5, tilt + tip)); },
     update(m) {
       if (!group.visible) return;
+      tilt *= Math.exp(-m.dt / 2.5);
+      group.rotation.x = 0.62 + tilt;
       // Steady turn; each kick carries it a little further, always the same way.
       uniforms.uPhase.value += m.dt * (0.16 * m.speed + m.kick * 1.6);
       uniforms.uTime.value = m.time;

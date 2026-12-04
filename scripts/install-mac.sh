@@ -18,8 +18,10 @@ if [[ -z "$APP" ]]; then echo "Build finished but Nebula.app was not found under
 DEST="$HOME/Applications"
 mkdir -p "$DEST"
 if [[ -d "$DEST/Nebula.app" ]]; then
-  # Keep the previous build next to the new one instead of deleting it.
-  mv "$DEST/Nebula.app" "$DEST/Nebula (previous $(date +%Y%m%d-%H%M%S)).app"
+  # Move the previous build to the Trash (recoverable there) instead of
+  # leaving a "Nebula (previous …)" copy next to the new one on every install.
+  mkdir -p "$HOME/.Trash"
+  mv "$DEST/Nebula.app" "$HOME/.Trash/Nebula (previous $(date +%Y%m%d-%H%M%S)).app"
 fi
 cp -R "$APP" "$DEST/"
 echo "✓ Installed $DEST/Nebula.app — open it from Launchpad or Spotlight"

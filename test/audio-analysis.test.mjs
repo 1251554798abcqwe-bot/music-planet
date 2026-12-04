@@ -124,7 +124,10 @@ test('playback delay uses output + base latency plus the user offset', () => {
   assert.equal(playbackDelay({ outputLatency: 0.15, baseLatency: 0.01 }, 0), 0.16);
   assert.ok(Math.abs(playbackDelay({ outputLatency: 0.15, baseLatency: 0.01 }, -60) - 0.1) < 1e-12);
   assert.equal(playbackDelay({}, 0), 0);
-  assert.equal(playbackDelay(null, 900), 0.5);
+  assert.equal(playbackDelay(null, 900), 0.6);
+  // look-ahead: wired output (10 ms) still leaves room to start the reaction early
+  assert.ok(Math.abs(playbackDelay({ outputLatency: 0.01, baseLatency: 0 }, 0, 0.10, 0.045) - 0.065) < 1e-12);
+  assert.equal(playbackDelay({}, 0, 0, 0.045), 0);
   assert.equal(playbackDelay({ outputLatency: 0 }, -200), 0);
 });
 
@@ -150,4 +153,47 @@ test('spectrum bands light up where the energy is', () => {
   assert.ok(snap.spectrum[40] < 0.01, `high band ${snap.spectrum[40]}`);
   snap.spectrum[0] = 99; // snapshot is a copy
   assert.notEqual(f.spectrum[0], 99);
+});
+
+import { TempoEstimator, TempoTracker } from '../app/audio-analysis.js';
+
+// Synthetic rhythm at ~60 fps: returns the estimator after `secs` seconds.
+function runRhythm(bpm, secs, hits /* beat fractions within a bar of 4 → strength */, fps = 60) {
+  const est = new TempoEstimator(); const beat = 60 / bpm; const dt = 1 / fps;
+  for (let t = 0; t < secs; t += dt) {
+    let v = 0.02;
+    for (const [pos, strength] of hits) { const phase = ((t / beat - pos) % 4 + 4) % 4; if (phase < dt / beat) v = strength; }
+    est.push(dt, v);
+  }
+  return est;
+}
+
+test('TempoEstimator finds the tempo of a plain four-on-the-floor', () => {
+  const est = runRhythm(120, 12, [[0, 1], [1, 1], [2, 1], [3, 1]]);
+  assert.ok(Math.abs(est.estimate().bpm - 120) < 2, `got ${est.estimate().bpm}`);
+});
+
+test('TempoEstimator is not fooled by syncopation (the 4/3 trap)', () => {
+  // kick on 1 and 3, snare on 2 and 4, plus off-beat bass pushes at 1.75 and 3.5
+  const est = runRhythm(103, 14, [[0, 1], [1, 0.8], [2, 1], [3, 0.8], [1.75, 0.7], [3.5, 0.6]]);
+  const bpm = est.estimate().bpm;
+  assert.ok([103, 51.5, 206].some(b => Math.abs(bpm - b) / b < 0.03), `got ${bpm}`);
+});
+
+test('TempoEstimator: nothing from silence, steady value from update(), reset clears', () => {
+  const quiet = new TempoEstimator(); for (let i = 0; i < 900; i++) quiet.push(1 / 60, 0);
+  assert.equal(quiet.estimate(), null);
+  assert.equal(runRhythm(120, 5, [[0, 1], [1, 1], [2, 1], [3, 1]]).estimate(), null, 'needs about 7 s of music first');
+  const est = runRhythm(96, 12, [[0, 1], [1, 0.7], [2, 1], [3, 0.7]]);
+  const a = est.update(), b = est.update();
+  assert.ok(Math.abs(a - 96) < 2 && Math.abs(b - a) < 0.5);
+  est.reset(); assert.equal(est.update(), 0);
+});
+
+test('TempoTracker.setPeriod keeps the beat phase continuous', () => {
+  const tr = new TempoTracker(); tr.anchor = 10; tr.period = 0.5;
+  const before = tr.phase(13.1);
+  tr.setPeriod(0.52, 13.1);
+  assert.ok(Math.abs(tr.phase(13.1) - before * 0.5 / 0.52) < 1e-9);
+  assert.equal(tr.period, 0.52);
 });

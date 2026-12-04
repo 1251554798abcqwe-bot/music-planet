@@ -133,3 +133,66 @@ export class PetalField {
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 }
+
+// ── GIFs that follow the music ────────────────────────────────────────
+// A GIF normally plays at its own speed. Here its frames are decoded and
+// shown by the beat clock instead: one loop of the GIF lasts a whole number
+// of beats (1, 2, 4 … whichever is closest to its natural length), and the
+// loop restarts exactly on a beat. A dance loop therefore dances in time.
+
+export const LOOP_BEATS = [0.5, 1, 2, 4, 8, 16];
+
+/** Beats one loop should span: the option closest (as a ratio) to the GIF's natural length. */
+export function loopBeats(loopSeconds, beatSeconds) {
+  if (!(loopSeconds > 0) || !(beatSeconds > 0)) return 1;
+  const natural = loopSeconds / beatSeconds;
+  return LOOP_BEATS.reduce((best, b) => (Math.abs(Math.log(b / natural)) < Math.abs(Math.log(best / natural)) ? b : best), 1);
+}
+
+/** Index of the frame showing at time t (seconds, already wrapped into the loop). */
+export function frameAt(durations, t) {
+  let acc = 0;
+  for (let i = 0; i < durations.length; i++) { acc += durations[i]; if (t < acc) return i; }
+  return durations.length - 1;
+}
+
+/**
+ * Which frame to show now.
+ *   durations: seconds per frame; beat: { position (beats, continuous), seconds, locked }
+ *   freeTime:  seconds of wall-clock playback, used while no tempo is locked.
+ */
+export function syncedFrame(durations, beat, freeTime) {
+  const total = durations.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return 0;
+  if (!beat || !beat.locked) return frameAt(durations, ((freeTime % total) + total) % total);
+  const span = loopBeats(total, beat.seconds);
+  const pos = (((beat.position / span) % 1) + 1) % 1;
+  return frameAt(durations, pos * total + 1e-9);
+}
+
+/**
+ * Decodes an animated image into frames. Resolves null when the browser cannot
+ * decode it, it has a single frame, or it would use too much memory.
+ */
+export async function decodeAnimation(blob, { maxFrames = 300, maxPixels = 160e6 } = {}) {
+  if (typeof ImageDecoder === 'undefined') return null;
+  try {
+    const dec = new ImageDecoder({ data: await blob.arrayBuffer(), type: blob.type });
+    await dec.tracks.ready;
+    const track = dec.tracks.selectedTrack;
+    const n = track?.frameCount || 0;
+    if (!track?.animated || n < 2 || n > maxFrames) { dec.close(); return null; }
+    const frames = [], durations = [];
+    let w = 0, h = 0;
+    for (let i = 0; i < n; i++) {
+      const { image } = await dec.decode({ frameIndex: i });
+      w = image.displayWidth; h = image.displayHeight;
+      if (w * h * n > maxPixels) { image.close(); frames.forEach(f => f.close()); dec.close(); return null; }
+      durations.push(Math.max(0.02, (image.duration || 100000) / 1e6));
+      frames.push(await createImageBitmap(image));
+      image.close();
+    }
+    dec.close();
+    return { frames, durations, width: w, height: h };
+  } catch (_) { return null; }
+}
