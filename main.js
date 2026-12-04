@@ -48,10 +48,12 @@ function createWindow() {
     height: 700,
     minWidth: 1100,
     minHeight: 700,
-    titleBarStyle: 'hiddenInset',   // macOS traffic lights, no visible title bar
     backgroundColor: '#050510',
-    vibrancy: 'under-window',       // macOS native blur behind window
-    visualEffectState: 'active',
+    // macOS: traffic lights inside the window, native blur behind it.
+    // Windows/Linux: the normal window frame, with the menu bar hidden.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset', vibrancy: 'under-window', visualEffectState: 'active' }
+      : { autoHideMenuBar: true }),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
