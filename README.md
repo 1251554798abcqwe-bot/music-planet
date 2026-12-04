@@ -152,6 +152,17 @@ unit-tested in `test/audio-analysis.test.mjs`.
   next song is buffered on the standby deck about 15 s ahead and starts as the
   last one ends. Picking another song by hand blends over 0.7 s instead of
   fading to silence first. Pausing during a blend stops both.
+- **星系 and 极光.** Two more centre-pieces (视觉模式). 星系 is a spiral of
+  9,000 stars that turns steadily and swells once per kick, with bass lighting
+  the core, mids the arms and highs the rim. 极光 is four curtains of light
+  whose folds drift slowly and rise once per kick. Both take their two colours
+  from the cover, and both keep the orb's rule: kick and bass move things,
+  everything else only changes light.
+
+  ![星系 (left) and 极光 (right)](docs/media/galaxy-aurora.jpg)
+- **Modes blend.** Changing mode is never a cut: the orb draws into a point
+  while the galaxy or aurora opens out (about 0.6 s), and the 流光 canvas and
+  the 动漫 picture crossfade with the 3D scene.
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.
