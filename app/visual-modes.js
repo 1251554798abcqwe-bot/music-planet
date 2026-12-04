@@ -57,8 +57,14 @@ const GALAXY_VERT = `
   uniform float uPhase, uTime, uKick, uBass, uMid, uHigh, uLight, uPresence, uPx;
   varying float vBright;
   varying float vMix;
+  varying float vHue;
+  varying float vPop;
   void main() {
     float r = aRadius;
+    // Colour: each spiral arm leans to its own neighbouring hue, drifting gently with radius.
+    float armAngle = aTheta - r * 2.7;
+    vHue = sin(armAngle) * 0.95 + sin(r * 2.1 + armAngle * 2.0) * 0.25;
+    vPop = fract(aRnd.z * 7.31);
     // Differential rotation: the core turns faster than the rim.
     float ang = aTheta + uPhase / (0.35 + r * 0.9);
     // One swell per kick, strongest near the core, easing out toward the rim.
@@ -82,18 +88,33 @@ const GALAXY_VERT = `
   }
 `;
 const GALAXY_FRAG = `
-  uniform vec3 uColorA, uColorB;
+  uniform vec3 uColorA, uColorB, uColorC;
   uniform float uPresence;
   varying float vBright;
   varying float vMix;
+  varying float vHue;
+  varying float vPop;
+  // Rotate a colour's hue by a radians (around the grey axis), then lift its saturation a little.
+  vec3 hueRot(vec3 c, float a) { const vec3 k = vec3(0.57735); float ca = cos(a), sa = sin(a); return c * ca + cross(k, c) * sa + k * dot(k, c) * (1.0 - ca); }
+  vec3 vivid(vec3 c, float s) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return max(mix(vec3(l), c, s), 0.0); }
   void main() {
     float d = length(gl_PointCoord - 0.5);
     if (d > 0.5) discard;
     float soft = pow(1.0 - d * 2.0, 1.6);
     // Warm-white heart → main colour through the arms → second colour at the rim.
     vec3 core = mix(uColorA, vec3(1.0, 0.96, 0.9), 0.5);
-    vec3 col = mix(core, uColorA, smoothstep(0.0, 0.35, vMix));
-    col = mix(col, uColorB, smoothstep(0.35, 1.0, vMix));
+    // Then: main colour → the cover's second colour mid-way → the surrounding colour at the rim,
+    // each arm turned toward its own neighbouring hue.
+    float arm = smoothstep(0.05, 0.4, vMix);            // the heart stays warm white
+    vec3 a = vivid(hueRot(uColorA, vHue * arm), 1.25);
+    vec3 c = vivid(hueRot(uColorC, vHue * 0.7), 1.3);
+    vec3 b = vivid(hueRot(uColorB, -vHue * 0.8), 1.2);
+    vec3 col = mix(core, a, smoothstep(0.0, 0.3, vMix));
+    col = mix(col, c, smoothstep(0.25, 0.6, vMix) * 0.75);
+    col = mix(col, b, smoothstep(0.6, 1.0, vMix));
+    // A quarter of the stars keep a colour of their own, like real ones: blue-white, gold, rose.
+    vec3 own = vPop < 0.10 ? vec3(0.72, 0.84, 1.0) : (vPop < 0.18 ? vec3(1.0, 0.82, 0.52) : vec3(1.0, 0.56, 0.72));
+    col = mix(col, own * (0.6 + 0.4 * length(col)), step(vPop, 0.25) * 0.6 * arm);
     gl_FragColor = vec4(col * vBright, soft * 0.8 * uPresence);
   }
 `;
@@ -109,7 +130,7 @@ export function createGalaxy(THREE, { count = 9000, glowTexture = null } = {}) {
   const uniforms = {
     uPhase: { value: 0 }, uTime: { value: 0 }, uKick: { value: 0 }, uBass: { value: 0 }, uMid: { value: 0 },
     uHigh: { value: 0 }, uLight: { value: 0 }, uPresence: { value: 0 }, uPx: { value: 300 },
-    uColorA: { value: new THREE.Color(0xb070ff) }, uColorB: { value: new THREE.Color(0x4838a8) },
+    uColorA: { value: new THREE.Color(0xb070ff) }, uColorB: { value: new THREE.Color(0x4838a8) }, uColorC: { value: new THREE.Color(0xff70c0) },
   };
   const mat = new THREE.ShaderMaterial({
     vertexShader: GALAXY_VERT, fragmentShader: GALAXY_FRAG, uniforms,
@@ -157,7 +178,7 @@ export function createGalaxy(THREE, { count = 9000, glowTexture = null } = {}) {
       uniforms.uBass.value = m.bass; uniforms.uMid.value = m.mid; uniforms.uHigh.value = m.high;
       uniforms.uLight.value = m.light;
       uniforms.uPx.value = m.pxScale * 0.0125;
-      uniforms.uColorA.value.copy(m.colorA); uniforms.uColorB.value.copy(m.colorB);
+      uniforms.uColorA.value.copy(m.colorA); uniforms.uColorB.value.copy(m.colorB); uniforms.uColorC.value.copy(m.colorC || m.colorA);
       group.rotation.z = 0.22 + Math.sin(m.time * 0.05) * 0.06;
       if (haze) {
         haze.material.color.copy(m.colorA).lerp(m.colorB, 0.35);
@@ -197,8 +218,12 @@ const AURORA_VERT = `
   }
 `;
 const AURORA_FRAG = `
-  uniform vec3 uColorA, uColorB;
+  uniform vec3 uColorA, uColorB, uColorC;
   uniform float uTime, uKick, uBass, uMid, uHigh, uLight, uPresence, uSeed, uGain;
+  // Rotate a colour's hue by a radians (around the grey axis), then lift its saturation a little.
+  vec3 hueRot(vec3 c, float a) { const vec3 k = vec3(0.57735); float ca = cos(a), sa = sin(a); return c * ca + cross(k, c) * sa + k * dot(k, c) * (1.0 - ca); }
+  vec3 vivid(vec3 c, float s) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return max(mix(vec3(l), c, s), 0.0); }
+
   varying vec2 vUv;
   varying float vFold;
   float hash(float n) { return fract(sin(n) * 43758.5453); }
@@ -216,8 +241,20 @@ const AURORA_FRAG = `
     float glowPatch = smoothstep(0.25, 0.75, noise(u * 3.2 + uSeed * 4.0 + uTime * 0.03));
     sides *= 0.18 + 0.82 * glowPatch;
     float energy = 0.34 + uBass * 0.45 + uKick * 1.0 + uMid * 0.15 + uLight * 0.2;
-    vec3 col = mix(uColorA, uColorB, pow(v, 0.65));
-    col = mix(col, vec3(1.0), hem * 0.28);
+    // Colour: bands of neighbouring hues drift slowly along each curtain (time only, never the
+    // beat), and the light changes colour with height like a real aurora: main colour low down,
+    // the cover's second colour through the middle, the surrounding colour at the top, and a
+    // thin fringe of a further hue along the hem.
+    float band = noise(u * 2.6 + uSeed * 3.1 + uTime * 0.018) + 0.35 * noise(u * 7.0 - uTime * 0.011 + uSeed * 1.7) - 0.675;
+    float hue = band * 2.6 + (uSeed - 4.5) * 0.14;
+    vec3 low = vivid(hueRot(uColorA, hue), 1.3) * 0.9;
+    vec3 midc = vivid(hueRot(uColorC, hue * 0.6 - 0.3), 1.35) * 0.42;   // dimmer than the hem: four curtains add up
+    vec3 top = vivid(hueRot(uColorB, -hue * 0.8 + 0.5), 1.25);
+    vec3 col = mix(low, midc, smoothstep(0.04, 0.42, v));
+    col = mix(col, top, smoothstep(0.38, 1.0, v));
+    float fringe = exp(-v * 16.0) * smoothstep(0.0, 0.03, v);
+    col = mix(col, vivid(hueRot(uColorA, hue + 1.5), 1.4), fringe * 0.75);
+    col = mix(col, vec3(1.0), hem * 0.2);
     float a = (body + hem) * rays * sides * energy * uGain * uPresence * (0.86 + 0.14 * vFold);
     gl_FragColor = vec4(col * a, a);
   }
@@ -235,7 +272,7 @@ export function createAurora(THREE, { curtains = 4 } = {}) {
       uTime: { value: 0 }, uKick: { value: 0 }, uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 },
       uLight: { value: 0 }, uPresence: { value: 0 }, uBassPulse: { value: 0 },
       uSeed: { value: 1.3 + i * 2.17 }, uDepth: { value: depth }, uGain: { value: 0.70 - depth * 0.28 },
-      uColorA: { value: new THREE.Color(0xb070ff) }, uColorB: { value: new THREE.Color(0x4838a8) },
+      uColorA: { value: new THREE.Color(0xb070ff) }, uColorB: { value: new THREE.Color(0x4838a8) }, uColorC: { value: new THREE.Color(0xff70c0) },
     };
     const mat = new THREE.ShaderMaterial({
       vertexShader: AURORA_VERT, fragmentShader: AURORA_FRAG, uniforms,
@@ -262,7 +299,7 @@ export function createAurora(THREE, { curtains = 4 } = {}) {
         u.uTime.value = clock * 3.0;
         u.uKick.value = m.kick; u.uBass.value = m.bass; u.uMid.value = m.mid; u.uHigh.value = m.high;
         u.uLight.value = m.light; u.uBassPulse.value = m.bassPulse;
-        u.uColorA.value.copy(m.colorA); u.uColorB.value.copy(m.colorB);
+        u.uColorA.value.copy(m.colorA); u.uColorB.value.copy(m.colorB); u.uColorC.value.copy(m.colorC || m.colorA);
       }
     },
   };

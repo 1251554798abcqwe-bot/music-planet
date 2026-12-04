@@ -2840,8 +2840,19 @@ for (let i = 0; i < starCount; i++) {
 }
 const starGeo = new THREE.BufferGeometry();
 starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+// Star colours like a real sky: mostly cool white, with blue, gold, orange and rose ones among them.
+const starCol = new Float32Array(starCount * 3);
+{
+  const tints = [[0.91, 0.94, 1.0, 0.46], [0.62, 0.78, 1.0, 0.18], [1.0, 0.86, 0.58, 0.14], [1.0, 0.66, 0.42, 0.08], [1.0, 0.60, 0.78, 0.08], [0.70, 1.0, 0.92, 0.06]];
+  for (let i = 0; i < starCount; i++) {
+    let x = Math.random(), t = tints[0];
+    for (const c of tints) { if (x < c[3]) { t = c; break; } x -= c[3]; }
+    starCol[i*3] = t[0]; starCol[i*3+1] = t[1]; starCol[i*3+2] = t[2];
+  }
+}
+starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
 const starMat = new THREE.PointsMaterial({
-  color: 0xe8f0ff, size: 0.05, transparent: true, opacity: 0.55,
+  color: 0xffffff, vertexColors: true, size: 0.05, transparent: true, opacity: 0.55,
   blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
 });
 const starField = new THREE.Points(starGeo, starMat);
@@ -4580,7 +4591,7 @@ function animate() {
   {
     const m = { dt: delta, time, kick: ring, bass: _sBass, mid: _sMid, high: _sHigh, bassPulse: _bassPulse,
       light: Math.min(1, beatFlash * 0.5 + (snareHit * 0.5 + hatHit * 0.25 + gridPulse * 0.25) * VIZ.groove),
-      speed: playSpeed.eased, colorA: sphereMat.uniforms.uColor2.value, colorB: _envCurrent, pxScale: renderer.domElement.height };
+      speed: playSpeed.eased, colorA: sphereMat.uniforms.uColor2.value, colorB: _envCurrent, colorC: sphereMat.uniforms.uColor3.value, pxScale: renderer.domElement.height };
     galaxy.setPresence(presence.galaxy); galaxy.update(m);
     aurora.setPresence(presence.aurora); aurora.update(m);
     // First frames: draw both once while fully transparent, so their shaders
