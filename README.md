@@ -52,6 +52,7 @@ warning. To update later: `git pull && npm run install:mac`.
 
 - Electron main/renderer separation with a local API lifecycle managed by the
   desktop host.
+- A playlist browser that opens instantly after the first time (songs are remembered and only re-fetched when the playlist changes), with search inside the playlist, five sort orders, play-all and shuffle, and a button that jumps to the song that is playing.
 - A custom 3D visualiser with user-tunable rhythm and motion controls.
 - Colour character: the cover's colours also set the scene's manner (red turns faster with sharper spikes, blue breathes slower and deeper, yellow and orange throw more sparks, pink glows wider), following published colour–emotion findings; see `app/colour-character.js`.
 - Beat-driven light is rate-limited to three flashes per second (WCAG 2.3.1); movement is not limited.
