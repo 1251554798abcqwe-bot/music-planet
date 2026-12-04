@@ -9,7 +9,7 @@
     "start": "electron .",
     "test": "node --test",
     "check": "node --check main.js && node --check lib/main-helpers.js && node --check app/audio-analysis.js && node --check app/lyrics.js && node --check app/palette.js && node --check app/anime-stage.js && node --check app/speed.js && node --check app/song-loader.js && node --check app/crossfade.js && node --check app/visual-modes.js && node --check app/colour-mixer.js && node --check app/fluid-drag.js",
-    "predist": "rm -rf api-staging && mkdir -p api-staging && cd api-staging && npm init -y > /dev/null 2>&1 && npm pkg set overrides.music-metadata=11.14.0 && npm i --omit=dev --no-audit --no-fund NeteaseCloudMusicApi@4.32.0",
+    "predist": "rm -rf api-staging && mkdir -p api-staging && cd api-staging && npm init -y > /dev/null 2>&1 && npm pkg set overrides.music-metadata=13.0.5 && npm i --omit=dev --no-audit --no-fund NeteaseCloudMusicApi@4.32.0",
     "dist": "electron-builder --mac --dir",
     "install:mac": "zsh scripts/install-mac.sh"
   },
@@ -46,16 +46,17 @@
     ]
   },
   "devDependencies": {
-    "electron": "^43.1.1",
-    "electron-builder": "^26.15.3"
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "NeteaseCloudMusicApi": "^4.32.0"
   },
   "overrides": {
-    "basic-ftp": "6.2.3",
+    "basic-ftp": "6.2.6",
     "brace-expansion": "5.0.12",
-    "music-metadata": "11.14.0",
+    "music-metadata": "13.0.5",
+    "minimatch@>=7.0.0 <11.0.8": "11.0.10",
     "tar": "8.0.5"
   }
 }

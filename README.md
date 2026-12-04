@@ -319,10 +319,11 @@ The unofficial [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudM
 is pinned to `4.32.0` and staged at build time rather than listed as a runtime
 dependency, so the bundled API is reproducible and does not shift when upstream
 publishes a breaking change. The `predist` step also forces a
-`music-metadata@11.14.0` override to resolve a transitive version conflict during
-that staging install. The root dependency tree forces `brace-expansion@5.0.12`,
-`basic-ftp@6.2.3` and `tar@8.0.5` to retain the patched releases required by
-the security audit.
+`music-metadata@13.0.5` override, the patched release, for that staging install
+(the API loads it with a dynamic `import()` and only for cloud uploads). The root
+dependency tree forces `brace-expansion@5.0.12`, `basic-ftp@6.2.6`, `tar@8.0.5`
+and `minimatch@11.0.10` (for the vulnerable 7–11.0.7 range) to keep the patched
+releases; `npm audit` reports no known vulnerabilities.
 
 `scripts/audit-gate.mjs` fails CI on any high or critical advisory except the
 reviewed exceptions recorded in that file. There are no exceptions today: the
