@@ -29,7 +29,8 @@ Intel Macs.
    ad-hoc signed and not notarised by Apple.
 3. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
-Log in with your own NetEase Cloud Music account to see your playlists.
+Log in with your own NetEase Cloud Music account first: without an account most
+songs are locked and will not play (the app says so and points at the login button).
 Nebula is an unofficial third-party player for personal use and is not
 affiliated with NetEase Cloud Music.
 

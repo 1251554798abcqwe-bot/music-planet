@@ -1,7 +1,7 @@
 {
   "name": "music-planet",
   "productName": "Nebula",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "3D NetEase Cloud Music Player",
   "license": "Apache-2.0",
   "main": "main.js",
