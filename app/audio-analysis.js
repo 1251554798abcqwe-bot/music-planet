@@ -220,7 +220,7 @@ export class KickSwell {
 
   update(dt) {
     // Fast attack towards the strike, then exponential release.
-    this.value += (this.target - this.value) * (1 - Math.exp(-dt / 0.035));
+    this.value += (this.target - this.value) * (1 - Math.exp(-dt / 0.022));
     this.target *= Math.exp(-dt / this.decayTau);
     if (this.value < 1e-4 && this.target < 1e-4) this.value = this.target = 0;
     return this.value;
@@ -369,8 +369,18 @@ export class DelayLine {
 }
 
 /** Total delay between analysis and hearing, in seconds, clamped to 0..0.5. */
-export function playbackDelay(audioCtx, userOffsetMs = 0) {
+// Look-ahead. The sound is sent to the speakers LOOKAHEAD seconds after it is
+// analysed (a DelayNode on the output path), so the visuals know about every
+// kick before it is heard. A reaction to a kick cannot start before the kick
+// is detected, and then needs a few tens of milliseconds to become visible;
+// without look-ahead that made every hit land late on wired output. With it,
+// the swell starts REACTION_LEAD seconds before the kick is heard, so it peaks
+// on the kick.
+export const LOOKAHEAD = 0.10;
+export const REACTION_LEAD = 0.045;
+
+export function playbackDelay(audioCtx, userOffsetMs = 0, lookahead = 0, lead = 0) {
   const out = audioCtx && Number.isFinite(audioCtx.outputLatency) ? audioCtx.outputLatency : 0;
   const base = audioCtx && Number.isFinite(audioCtx.baseLatency) ? audioCtx.baseLatency : 0;
-  return Math.min(Math.max(out + base + userOffsetMs / 1000, 0), 0.5);
+  return Math.min(Math.max(out + base + lookahead - lead + userOffsetMs / 1000, 0), 0.6);
 }

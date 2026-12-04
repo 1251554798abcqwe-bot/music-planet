@@ -31,3 +31,32 @@ test('accepts images, GIFs and mp4/webm only', () => {
   assert.ok(!isSupportedMedia({ type: 'application/pdf' }));
   assert.ok(!isSupportedMedia(null));
 });
+
+import { loopBeats, frameAt, syncedFrame } from '../app/anime-stage.js';
+
+test('a GIF loop is stretched to a whole number of beats', () => {
+  assert.equal(loopBeats(0.8, 0.5), 2);     // 1.6 beats → 2
+  assert.equal(loopBeats(0.5, 0.5), 1);
+  assert.equal(loopBeats(2.2, 0.5), 4);     // 4.4 beats → 4
+  assert.equal(loopBeats(0.2, 0.5), 0.5);
+  assert.equal(loopBeats(0, 0.5), 1);
+});
+
+test('frames follow the beat: the loop restarts exactly on the beat', () => {
+  const d = [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1];           // 0.8 s, 8 frames → 2 beats at 120 BPM
+  const beat = p => ({ position: p, seconds: 0.5, locked: true });
+  assert.equal(syncedFrame(d, beat(0), 0), 0);
+  assert.equal(syncedFrame(d, beat(1), 0), 4);                   // half-way through the loop on beat 2
+  assert.equal(syncedFrame(d, beat(2), 0), 0);                   // restarts on beat 3
+  assert.equal(syncedFrame(d, beat(1.999), 0), 7);
+  // faster song → same frames per beat, so the dance speeds up with the music
+  assert.equal(syncedFrame(d, { position: 1, seconds: 0.4, locked: true }, 0), 4);
+});
+
+test('with no tempo locked the GIF plays at its own speed', () => {
+  const d = [0.1, 0.3, 0.1];
+  assert.equal(syncedFrame(d, { locked: false }, 0.05), 0);
+  assert.equal(syncedFrame(d, { locked: false }, 0.25), 1);
+  assert.equal(syncedFrame(d, null, 0.55), 0);                   // wrapped
+  assert.equal(frameAt(d, 99), 2);
+});

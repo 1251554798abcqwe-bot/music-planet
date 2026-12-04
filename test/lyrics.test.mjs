@@ -93,3 +93,12 @@ test('count-in: after a long gap, never between close lines', () => {
   assert.equal(countdownAt([], 1), null);
   assert.equal(countdownAt([{ time: 2, end: 4 }], 0.5), null); // short intro
 });
+
+test('count-in can be shorter: three numbers share whatever lead time is given', () => {
+  const lines = [{ time: 12, end: 15 }];
+  // 1.5 s lead (three beats at 120 BPM): each number lasts 0.5 s
+  assert.equal(countdownAt(lines, 10.4, 1.5), null);
+  assert.equal(countdownAt(lines, 10.6, 1.5).n, 3);
+  assert.equal(countdownAt(lines, 11.1, 1.5).n, 2);
+  assert.equal(countdownAt(lines, 11.6, 1.5).n, 1);
+});

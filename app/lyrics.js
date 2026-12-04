@@ -133,11 +133,11 @@ export function findInterludes(lines, minGap = 5) {
  * line that follows a long quiet stretch (the intro, or a gap of at least
  * `minGap` seconds), returns { next, remaining, n, progress }:
  *   remaining — seconds until the line starts (0 < remaining <= lead)
- *   n         — the number to show: 3, 2, 1
+ *   n         — the number to show: 3, 2, 1 (each lasts lead / counts seconds)
  *   progress  — 0 at the start of the count-in, 1 when the line starts
  * Otherwise null.
  */
-export function countdownAt(lines, t, lead = 3, minGap = 6) {
+export function countdownAt(lines, t, lead = 3, minGap = 6, counts = 3) {
   if (!lines.length) return null;
   const next = activeLineIndex(lines, t) + 1;
   if (next >= lines.length) return null;
@@ -146,5 +146,6 @@ export function countdownAt(lines, t, lead = 3, minGap = 6) {
   if (startAt - prevEnd < minGap) return null;
   const remaining = startAt - t;
   if (!(remaining > 0 && remaining <= lead)) return null;
-  return { next, remaining, n: Math.min(Math.ceil(remaining), Math.ceil(lead)), progress: 1 - remaining / lead };
+  // `counts` numbers share the lead time equally (3-2-1 over `lead` seconds).
+  return { next, remaining, n: Math.min(counts, Math.max(1, Math.ceil(remaining / (lead / counts) - 1e-9))), progress: 1 - remaining / lead };
 }
