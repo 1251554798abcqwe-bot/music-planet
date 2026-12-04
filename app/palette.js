@@ -73,13 +73,16 @@ export function extractPalette(rgba, { step = 4 } = {}) {
   const fallback = { primary: [0.75, 0.9, 0.55], secondary: [0.68, 0.9, 0.45], vivid: false };
   if (!points.length) return fallback;
 
-  const clusters = kmeans(points, 6).map(c => {
+  const clusters = kmeans(points, 8).map(c => {
     const hsl = rgbToHsl(...c.rgb);
     // Vividness: saturation, but near-black and near-white clusters count little.
     const lightWeight = 1 - Math.abs(hsl[2] - 0.5) * 1.6;
     const vivid = hsl[1] * Math.max(lightWeight, 0);
-    return { ...c, hsl, vivid, score: Math.sqrt(c.share) * vivid };
-  }).filter(c => c.share > 0.02);
+    // Skin tones (soft orange-pink, mid lightness) fill many covers but are
+    // rarely "the colour of the cover"; they count for much less.
+    const skin = (hsl[0] <= 0.11 || hsl[0] >= 0.97) && hsl[1] >= 0.12 && hsl[1] <= 0.62 && hsl[2] >= 0.3 && hsl[2] <= 0.88;
+    return { ...c, hsl, vivid, score: Math.sqrt(c.share) * vivid * (skin ? 0.3 : 1) };
+  }).filter(c => c.share > 0.012);
 
   clusters.sort((a, b) => b.score - a.score);
   const top = clusters[0];
@@ -89,7 +92,16 @@ export function extractPalette(rgba, { step = 4 } = {}) {
     const [h, s] = rgbToHsl(...avg);
     return { primary: [h, Math.max(s, 0.35), 0.55], secondary: [(h + 0.06) % 1, Math.max(s, 0.3), 0.45], vivid: false };
   }
-  const second = clusters.slice(1).find(c => hueDistance(c.hsl[0], top.hsl[0]) >= 0.08 && c.vivid >= 0.12);
+  // Second colour: weighed by presence AND hue distance from the main colour,
+  // so a cover with (say) a blue sky, teal shadows and a pink figure gives
+  // blue + pink rather than blue + its neighbour teal.
+  let second = null, best = 0;
+  for (const c of clusters.slice(1)) {
+    const d = hueDistance(c.hsl[0], top.hsl[0]);
+    if (d < 0.08 || c.vivid < 0.10) continue;
+    const value = c.score * (0.35 + Math.min(d, 0.33) * 2.6);
+    if (value > best) { best = value; second = c; }
+  }
   const secondary = second ? second.hsl : [(top.hsl[0] + 0.07) % 1, top.hsl[1], Math.max(top.hsl[2] - 0.1, 0.2)];
-  return { primary: top.hsl, secondary, vivid: true };
+  return { primary: top.hsl, secondary, vivid: true, clusters: clusters.map(c => ({ hsl: c.hsl, share: c.share, score: c.score })) };
 }

@@ -174,6 +174,13 @@ unit-tested in `test/audio-analysis.test.mjs`.
   warm-white heart → main colour → second colour at the rim over a soft
   luminous disc; the sky carries a wash of the second colour high on one side.
   Drifting dust is drawn as fine motes rather than blurry blobs.
+- **Colour mixer.** Cover colours are not used raw (`app/colour-mixer.js`).
+  Each hue gets the lightness that suits it (blue and violet are lifted,
+  green and red are kept off full saturation); the second colour is chosen
+  for contrast with the first, and skin tones count for little; highlights are
+  a mix round the hue wheel for neighbouring colours and a pale tint of the
+  main colour for contrasting ones; near-greyscale covers become pale, soft
+  tones instead of brown.
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.
