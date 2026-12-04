@@ -185,6 +185,7 @@ test('TempoEstimator: nothing from silence, steady value from update(), reset cl
   assert.equal(quiet.estimate(), null);
   assert.equal(runRhythm(120, 5, [[0, 1], [1, 1], [2, 1], [3, 1]]).estimate(), null, 'needs about 7 s of music first');
   const est = runRhythm(96, 12, [[0, 1], [1, 0.7], [2, 1], [3, 0.7]]);
+  assert.equal(est.update(), 0, 'one estimate alone is not shown as the tempo');
   const a = est.update(), b = est.update();
   assert.ok(Math.abs(a - 96) < 2 && Math.abs(b - a) < 0.5);
   est.reset(); assert.equal(est.update(), 0);
@@ -212,4 +213,22 @@ test('FlashLimiter: never more than three full-strength flashes in any one-secon
   // A slow song (2 per second) is never limited
   const slow = new FlashLimiter(3, 0.25);
   for (let i = 0; i < 20; i++) assert.equal(slow.gain(i * 0.5), 1);
+});
+
+test('TempoEstimator: kicks on every half-beat double a half-time reading; hi-hats on the half-beat do not', () => {
+  // 171 BPM four-on-the-floor: the prior makes the raw estimate ~85.5
+  const feed = (bpm, secs, kickEvery, hatEvery) => {
+    const est = new TempoEstimator(); const dt = 1 / 60, beat = 60 / bpm; let bpmOut = 0, tick = 0;
+    for (let t = 0; t < secs; t += dt) {
+      const on = (every) => ((t / beat) % every) < dt / beat;
+      const kick = on(kickEvery) ? 1 : 0.01, hat = hatEvery && on(hatEvery) ? 0.5 : 0;
+      est.push(dt, Math.max(kick, hat), kick);
+      if ((tick += dt) >= 0.5) { tick = 0; bpmOut = est.update(); }
+    }
+    return bpmOut;
+  };
+  const fast = feed(171, 20, 1, 0);
+  assert.ok(Math.abs(fast - 171) < 4, `171 BPM four-on-the-floor reads ${fast}`);
+  const slow = feed(85.5, 20, 1, 0.5);   // kick on the beat, hats on the half-beat
+  assert.ok(Math.abs(slow - 85.5) < 3, `85.5 BPM with half-beat hats reads ${slow}`);
 });
