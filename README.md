@@ -190,8 +190,10 @@ unit-tested in `test/audio-analysis.test.mjs`.
   a whole number of beats (the count closest to its natural length) and
   restarts on a beat. Without a locked tempo it plays at its own speed; small
   pixel art is enlarged with crisp pixels.
-- **Drag to spin.** Drag the orb (or the galaxy) to turn it by hand; let go and
-  it coasts, then eases back into its own steady turn.
+- **Drag to spin, like water.** Dragging the orb (or the galaxy) does not turn
+  it 1:1: its spin eases toward the pointer, it glides on after release, and
+  the soft body leans against each change of speed, wobbles back and sends
+  ripples over its surface (`app/fluid-drag.js`).
 - **Count-in, quieter.** Each number lasts one beat of the song (1.2–2.4 s in
   all) and is drawn as a very large, soft numeral of light in the sky rather
   than a ring in front of the picture.
