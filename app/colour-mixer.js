@@ -87,6 +87,23 @@ export function pickPair(clusters) {
   return { main, second };
 }
 
+/** Perceived brightness (0..1) of an HSL colour: Rec. 709 luma of its sRGB values. */
+export function luminance([h, s, l]) {
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  const ch = t => { t = wrap(t); return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return 0.2126 * ch(h + 1 / 3) + 0.7152 * ch(h) + 0.0722 * ch(h - 1 / 3);
+}
+
+/**
+ * Light colours (cyan, yellow, pale tints) look far brighter than violet or blue at the
+ * same HSL lightness, and glow to white. Past a brightness of 0.5 a colour is pulled
+ * down toward it, keeping its hue and saturation.
+ */
+export function calm(c, target = 0.5) {
+  const y = luminance(c);
+  return y <= target ? c : [c[0], c[1], Math.max(0.46, c[2] - (y - target) * 0.4)];
+}
+
 /**
  * The scene's colour set from a palette { primary, secondary, vivid }.
  *   line    main glowing colour (orb lines, galaxy arms, aurora hem)
@@ -109,10 +126,14 @@ export function mixScene(palette) {
   const apart = hueDistance(p[0], s[0]);
   const blend = apart <= 0.22 ? mixHue(p, s, 0.5) : [p[0], p[1] * 0.7, p[2]];
   blend[2] = Math.min(0.76, blend[2] + (apart <= 0.22 ? 0.06 : 0.12));
+  p = calm(p); s = calm(s);
+  const y = luminance(p) * 0.65 + luminance(s) * 0.35;
   return {
     line: p,
     line2: s,
-    blend,
+    blend: calm(blend, 0.58),
+    // 0 for deep colours, 1 for very light ones: the scene glows less by this much.
+    glare: clamp((y - 0.42) / 0.2, 0, 1),
     deep: [s[0], Math.min(0.9, s[1] + 0.1), 0.13],
     glow: [s[0], Math.min(s[1], 0.88), muted ? 0.5 : Math.max(0.44, s[2] - 0.12)],
     ui: [p[0], Math.min(p[1], 0.78), clamp(p[2], 0.56, 0.66)],
