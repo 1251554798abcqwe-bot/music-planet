@@ -73,10 +73,37 @@ export function linesFromLRC(lrcLines, maxLine = 8) {
   });
 }
 
+/**
+ * Restores missing spaces between timed words using a reference line with the
+ * same letters. Only adds a space where the reference has one and the word
+ * does not; if the letters do not match the reference exactly, nothing changes.
+ * Returns true when at least one space was added.
+ */
+export function respaceWords(words, reference) {
+  const squash = t => String(t).replace(/\s+/g, '');
+  const ref = String(reference || '').trim();
+  if (!words?.length || squash(words.map(w => w.text).join('')) !== squash(ref)) return false;
+  let pos = 0, changed = false;
+  words.forEach((w, i) => {
+    for (const ch of squash(w.text)) { while (/\s/.test(ref[pos])) pos++; if (ref[pos] === ch) pos++; }
+    if (i < words.length - 1 && /\s/.test(ref[pos] || '') && !/\s$/.test(w.text)) { w.text += ' '; changed = true; }
+  });
+  return changed;
+}
+
 /** Picks the best source: word-timed YRC if present, else LRC. */
 export function buildLyrics({ lrc = '', yrc = '' } = {}) {
   const y = parseYRC(yrc);
-  if (y.length) return { lines: y, wordTimed: true };
+  if (y.length) {
+    // Word-timed lyrics sometimes drop the space between two words ("haveto",
+    // "I'mgoing"). The plain line-timed lyrics have the right spacing, so borrow it.
+    const plain = parseLRC(lrc);
+    if (plain.length) for (const line of y) {
+      const ref = plain.find(l => Math.abs(l.time - line.time) < 0.6);
+      if (ref && respaceWords(line.words, ref.text)) line.text = line.words.map(w => w.text).join('').trim();
+    }
+    return { lines: y, wordTimed: true };
+  }
   return { lines: linesFromLRC(parseLRC(lrc)), wordTimed: false };
 }
 

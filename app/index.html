@@ -1820,6 +1820,15 @@
   #update-later { background: transparent; color: var(--ink-2); }
   #update-later:hover { color: var(--ink-1); }
   body.immersive #update-pill { display: none; }
+
+  /* Not logged in: one short note under the search row, and a pulse on the login button when a locked song is picked */
+  #login-hint { margin: 2px 16px 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.07); border: 1px solid var(--hair);
+    font-size: 12.5px; line-height: 1.5; color: var(--ink-2); display: flex; flex-direction: column; gap: 8px; }
+  #login-hint.hidden { display: none; }
+  #login-hint-btn { align-self: flex-start; border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer; background: #fff; color: #0c0916; }
+  #login-btn.nudge { animation: loginNudge 1.2s ease 2; }
+  @keyframes loginNudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } 40% { box-shadow: 0 0 0 5px rgba(255,255,255,0.22); border-color: rgba(255,255,255,0.5); color: var(--ink-1); } }
+  @media (prefers-reduced-motion: reduce) { #login-btn.nudge { animation: none; border-color: rgba(255,255,255,0.5); } }
 </style>
 </head>
 <body>
@@ -1860,7 +1869,11 @@
     </div>
     <button id="login-btn" title="登录网易云账号可解锁更多歌曲" aria-label="登录网易云账号可解锁更多歌曲">登录</button>
   </div>
-  <div id="panel-tabs" class="hidden">
+  <div id="login-hint" class="hidden" role="note">
+      <span>登录你的网易云音乐账号后，才能播放大部分歌曲、看到自己的歌单。</span>
+      <button type="button" id="login-hint-btn">扫码登录</button>
+    </div>
+    <div id="panel-tabs" class="hidden">
     <button class="panel-tab active" id="tab-search">搜索结果</button>
     <button class="panel-tab" id="tab-mylist">我的歌单</button>
   </div>
@@ -5543,6 +5556,14 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
 
     if (!urlData) {
       songUrlCache.drop(songId);
+      // Not logged in: most of the catalogue is locked, so skipping to the next song only
+      // produces a row of failures. Say what is needed instead and point at the login button.
+      if (!isLoggedIn()) {
+        showToast('这首歌需要登录网易云账号才能播放');
+        nudgeLogin();
+        if (!audio.ended && !audio.paused && _skipCount === 0) { /* keep whatever is already playing */ }
+        return;
+      }
       // Stop cascading if we've skipped several unplayable songs in a row.
       if (_skipCount >= 4) { showToast('连续多首无法播放，已停止'); if (!audio.ended) fadeDeck(audio, 0, 0.3).then(() => { if (current()) audio.pause(); }); return; }
       showToast(`"${song.name}" 无版权/需VIP，已跳过`);
@@ -6629,7 +6650,15 @@ let refreshTimer = null;
 
 let userUid = null;
 
+function isLoggedIn() { return document.getElementById('login-btn').classList.contains('logged-in'); }
+// Draws the eye to the login button and shows the first-run hint again.
+function nudgeLogin() {
+  const btn = document.getElementById('login-btn');
+  btn.classList.remove('nudge'); void btn.offsetWidth; btn.classList.add('nudge');
+  document.getElementById('login-hint')?.classList.remove('hidden');
+}
 function markLoggedIn(uid) {
+  document.getElementById('login-hint')?.classList.add('hidden');
   const btn = document.getElementById('login-btn');
   btn.textContent = '已登录';
   btn.classList.add('logged-in');
@@ -6867,6 +6896,9 @@ function switchLoginTab(tab) {
 }
 
 document.getElementById('login-btn').addEventListener('click', () => openLoginModal('qr'));
+document.getElementById('login-hint-btn').addEventListener('click', () => openLoginModal('qr'));
+// First run without an account: show the hint once the login check has had time to finish.
+setTimeout(() => { if (!isLoggedIn()) document.getElementById('login-hint').classList.remove('hidden'); }, 3500);
 document.getElementById('tab-qr').addEventListener('click',    () => switchLoginTab('qr'));
 document.getElementById('tab-phone').addEventListener('click', () => switchLoginTab('phone'));
 document.getElementById('qr-close').addEventListener('click', () => {
