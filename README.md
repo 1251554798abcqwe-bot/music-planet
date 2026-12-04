@@ -169,6 +169,11 @@ unit-tested in `test/audio-analysis.test.mjs`.
   (dithered, so the dark gradient does not band). The old hill silhouettes are
   gone, and the blurred-cover wash is much quieter, so covers with mixed
   colours no longer turn the scene grey.
+- **Two-tone everything.** The orb's lines flow from the cover's main colour
+  into its second colour across a slowly turning diagonal; the galaxy runs
+  warm-white heart → main colour → second colour at the rim over a soft
+  luminous disc; the sky carries a wash of the second colour high on one side.
+  Drifting dust is drawn as fine motes rather than blurry blobs.
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.
