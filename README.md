@@ -10,6 +10,23 @@
 A personal-use Electron desktop app that wraps NetEase Cloud Music (网易云音乐)
 in a custom Three.js/WebGL player interface and packages as a macOS application.
 
+## Try it (macOS)
+
+There is no downloadable installer yet; you build it once from source. You need
+a Mac, [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 22 or newer.
+
+```bash
+git clone https://github.com/alexwang-engineering/music-planet.git
+cd music-planet
+npm run install:mac      # builds Nebula and puts it in ~/Applications
+open ~/Applications/Nebula.app
+```
+
+Because you build the app on your own Mac, macOS opens it without the
+"unidentified developer" warning. Log in with your own NetEase Cloud Music
+account to see your playlists.
+To update later: `git pull && npm run install:mac`.
+
 ## Highlights
 
 - Electron main/renderer separation with a local API lifecycle managed by the
