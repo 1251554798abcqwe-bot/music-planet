@@ -10,10 +10,24 @@
 A personal-use Electron desktop app that wraps NetEase Cloud Music (网易云音乐)
 in a custom Three.js/WebGL player interface and packages as a macOS application.
 
-## Try it (macOS)
+## Download (macOS)
 
-There is no downloadable installer yet; you build it once from source. You need
-a Mac, [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 22 or newer.
+Get the latest build from the
+[Releases page](https://github.com/alexwang-engineering/music-planet/releases/latest):
+`…-mac-apple-silicon.zip` for M-series Macs, `…-mac-intel.zip` for Intel Macs.
+
+1. Unzip and move **Nebula** to Applications.
+2. Open it once. macOS says it cannot verify the developer, because the build is
+   ad-hoc signed and not notarised by Apple.
+3. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
+
+Log in with your own NetEase Cloud Music account to see your playlists.
+Nebula is an unofficial third-party player for personal use and is not
+affiliated with NetEase Cloud Music.
+
+### Or build it yourself
+
+You need a Mac, [Git](https://git-scm.com/) and [Node.js](https://nodejs.org/) 22 or newer.
 
 ```bash
 git clone https://github.com/alexwang-engineering/music-planet.git
@@ -22,10 +36,8 @@ npm run install:mac      # builds Nebula and puts it in ~/Applications
 open ~/Applications/Nebula.app
 ```
 
-Because you build the app on your own Mac, macOS opens it without the
-"unidentified developer" warning. Log in with your own NetEase Cloud Music
-account to see your playlists.
-To update later: `git pull && npm run install:mac`.
+A build made on your own Mac opens without the "unidentified developer"
+warning. To update later: `git pull && npm run install:mac`.
 
 ## Highlights
 
