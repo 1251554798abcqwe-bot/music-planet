@@ -124,7 +124,10 @@ test('playback delay uses output + base latency plus the user offset', () => {
   assert.equal(playbackDelay({ outputLatency: 0.15, baseLatency: 0.01 }, 0), 0.16);
   assert.ok(Math.abs(playbackDelay({ outputLatency: 0.15, baseLatency: 0.01 }, -60) - 0.1) < 1e-12);
   assert.equal(playbackDelay({}, 0), 0);
-  assert.equal(playbackDelay(null, 900), 0.5);
+  assert.equal(playbackDelay(null, 900), 0.6);
+  // look-ahead: wired output (10 ms) still leaves room to start the reaction early
+  assert.ok(Math.abs(playbackDelay({ outputLatency: 0.01, baseLatency: 0 }, 0, 0.10, 0.045) - 0.065) < 1e-12);
+  assert.equal(playbackDelay({}, 0, 0, 0.045), 0);
   assert.equal(playbackDelay({ outputLatency: 0 }, -200), 0);
 });
 
