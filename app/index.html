@@ -1775,6 +1775,32 @@
   #lyrics-wrap { padding: 0 16px; }
   .lyric-line { font-size: 17px; padding-right: 0; }
   @media (max-width: 1100px) and (min-width: 761px) { :root { --right-w: var(--left-w); } .lyric-line { font-size: 16px; } }
+
+  /* No side blocks (user: "我不想要那个左右的那两个block"): the library and the lyrics sit
+     directly on the scene. Each side keeps only a soft edge-to-centre shade behind it so the
+     text stays readable over bright scenes; the dock is the one remaining glass surface. */
+  #left-panel, #right-panel {
+    background: none; border: 0; box-shadow: none; border-radius: 0;
+    backdrop-filter: none; -webkit-backdrop-filter: none; overflow: visible;
+  }
+  #left-panel::before, #right-panel::before {
+    content: ''; display: block; position: absolute; z-index: -1; pointer-events: none;
+    top: -16px; bottom: calc(-1 * var(--bar-h) - 32px); width: calc(100% + 96px);
+  }
+  #left-panel::before  { left: -16px;  background: linear-gradient(90deg, rgba(6,4,14,0.62), rgba(6,4,14,0.36) 60%, transparent); }
+  #right-panel::before { right: -16px; left: auto; inset-block: -16px calc(-1 * var(--bar-h) - 32px); background: linear-gradient(270deg, rgba(6,4,14,0.62), rgba(6,4,14,0.36) 60%, transparent); }
+  #playlist-wrap, #mylist-wrap, #lyrics-wrap { overflow-x: hidden; }
+  .song-item:hover { background: rgba(255,255,255,0.07); }
+  .song-item.active { background: rgba(255,255,255,0.10); }
+  #search-input { background: rgba(255,255,255,0.09); }
+  @media (max-width: 760px) { #left-panel::before, #right-panel::before { display: none; } }
+
+  /* Without a box the list needs a soft end instead of a hard cut */
+  #playlist-wrap, #mylist-wrap {
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 44px), transparent 100%);
+            mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 44px), transparent 100%);
+    padding-bottom: 36px;
+  }
 </style>
 </head>
 <body>
