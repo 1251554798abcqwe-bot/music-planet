@@ -76,7 +76,7 @@ const GALAXY_VERT = `
     float twinkle = 0.86 + 0.14 * sin(uTime * (0.9 + aRnd.y * 0.5) + aRnd.z);
     // Stars overlap heavily near the core, so each one is dimmer there.
     float thin = mix(0.34, 1.0, smoothstep(0.0, 0.7, r));
-    vBright = (0.62 + level * 1.0 + uKick * 1.5 * exp(-r * 1.1) + uLight * 0.3) * twinkle * thin;
+    vBright = (0.85 + level * 1.0 + uKick * 1.5 * exp(-r * 1.1) + uLight * 0.3) * twinkle * thin;
     vMix = smoothstep(0.08, 1.5, r);
     gl_PointSize = clamp(aRnd.y * (1.0 + level * 0.35) * uPx / max(-mv.z, 0.6), 1.0, 28.0);
   }
@@ -90,10 +90,11 @@ const GALAXY_FRAG = `
     float d = length(gl_PointCoord - 0.5);
     if (d > 0.5) discard;
     float soft = pow(1.0 - d * 2.0, 1.6);
-    vec3 core = mix(uColorA, vec3(1.0), 0.55);
-    vec3 col = mix(core, uColorB, vMix);
-    col = mix(col, uColorA, 0.35 * (1.0 - abs(vMix * 2.0 - 1.0)));
-    gl_FragColor = vec4(col * vBright, soft * 0.66 * uPresence);
+    // Warm-white heart → main colour through the arms → second colour at the rim.
+    vec3 core = mix(uColorA, vec3(1.0, 0.96, 0.9), 0.5);
+    vec3 col = mix(core, uColorA, smoothstep(0.0, 0.35, vMix));
+    col = mix(col, uColorB, smoothstep(0.35, 1.0, vMix));
+    gl_FragColor = vec4(col * vBright, soft * 0.8 * uPresence);
   }
 `;
 
@@ -127,6 +128,16 @@ export function createGalaxy(THREE, { count = 9000, glowTexture = null } = {}) {
       blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false }));
     group.add(core);
   }
+  // Soft luminous body under the stars (what makes a galaxy read as one object
+  // rather than scattered points): a faint disc in the main colour.
+  let haze = null;
+  if (glowTexture) {
+    haze = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glowTexture, color: 0xffffff,
+      transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, fog: false, side: THREE.DoubleSide }));
+    haze.rotation.x = -Math.PI / 2;
+    haze.renderOrder = -1;
+    group.add(haze);
+  }
   group.visible = false;
   let presence = 0;
   const tmp = new THREE.Color();
@@ -144,6 +155,11 @@ export function createGalaxy(THREE, { count = 9000, glowTexture = null } = {}) {
       uniforms.uPx.value = m.pxScale * 0.0125;
       uniforms.uColorA.value.copy(m.colorA); uniforms.uColorB.value.copy(m.colorB);
       group.rotation.z = 0.22 + Math.sin(m.time * 0.05) * 0.06;
+      if (haze) {
+        haze.material.color.copy(m.colorA).lerp(m.colorB, 0.35);
+        haze.material.opacity = presence * Math.min(0.5, 0.2 + m.bass * 0.12 + m.kick * 0.5);
+        haze.scale.setScalar(4.6 * (1 + m.kick * 0.5) * presence + 0.001);
+      }
       if (core) {
         core.material.color.copy(tmp.copy(m.colorA).lerp(tmp.clone().set(0xffffff), 0.45));
         core.material.opacity = presence * Math.min(0.6, 0.22 + m.bass * 0.14 + m.kick * 1.0);
