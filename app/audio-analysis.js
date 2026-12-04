@@ -487,6 +487,23 @@ export class DelayLine {
 // without look-ahead that made every hit land late on wired output. With it,
 // the swell starts REACTION_LEAD seconds before the kick is heard, so it peaks
 // on the kick.
+/**
+ * Keeps beat-driven light inside the WCAG 2.3.1 limit: no more than three flashes in any
+ * one-second period. Each light trigger (kick flash, snare accent, grid glow) asks for a
+ * gain; the first `maxPerSecond` in any second get 1, further ones get `quiet`, which
+ * keeps them a faint shimmer instead of a flash. Movement is not limited, only light.
+ */
+export class FlashLimiter {
+  constructor(maxPerSecond = 3, quiet = 0.25) { this.max = maxPerSecond; this.quiet = quiet; this.times = []; }
+  gain(now) {
+    while (this.times.length && now - this.times[0] >= 1) this.times.shift();
+    if (this.times.length >= this.max) return this.quiet;
+    this.times.push(now);
+    return 1;
+  }
+  reset() { this.times.length = 0; }
+}
+
 export const LOOKAHEAD = 0.10;
 export const REACTION_LEAD = 0.045;
 

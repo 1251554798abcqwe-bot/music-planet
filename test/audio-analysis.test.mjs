@@ -197,3 +197,19 @@ test('TempoTracker.setPeriod keeps the beat phase continuous', () => {
   assert.ok(Math.abs(tr.phase(13.1) - before * 0.5 / 0.52) < 1e-9);
   assert.equal(tr.period, 0.52);
 });
+
+test('FlashLimiter: never more than three full-strength flashes in any one-second window', async () => {
+  const { FlashLimiter } = await import('../app/audio-analysis.js');
+  const lim = new FlashLimiter(3, 0.25);
+  // 8 triggers per second for 5 seconds (e.g. kick + snare + ghost notes at a fast tempo)
+  const full = [];
+  for (let i = 0; i < 40; i++) { const t = i * 0.125; if (lim.gain(t) === 1) full.push(t); }
+  for (let i = 0; i < full.length; i++) {
+    const inWindow = full.filter(t => t >= full[i] && t < full[i] + 1).length;
+    assert.ok(inWindow <= 3, `window starting ${full[i]} has ${inWindow}`);
+  }
+  assert.ok(full.length >= 14, 'still flashes three times a second');
+  // A slow song (2 per second) is never limited
+  const slow = new FlashLimiter(3, 0.25);
+  for (let i = 0; i < 20; i++) assert.equal(slow.gain(i * 0.5), 1);
+});

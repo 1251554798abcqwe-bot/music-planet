@@ -1836,9 +1836,9 @@
       <span class="search-icon">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="5.5" cy="5.5" r="4"/><line x1="9" y1="9" x2="13" y2="13"/></svg>
       </span>
-      <input type="text" id="search-input" placeholder="搜索歌曲、歌手..." autocomplete="off" spellcheck="false">
+      <input type="text" id="search-input" aria-label="搜索歌曲、歌手" placeholder="搜索歌曲、歌手..." autocomplete="off" spellcheck="false">
     </div>
-    <button id="login-btn" title="登录网易云账号可解锁更多歌曲">登录</button>
+    <button id="login-btn" title="登录网易云账号可解锁更多歌曲" aria-label="登录网易云账号可解锁更多歌曲">登录</button>
   </div>
   <div id="panel-tabs" class="hidden">
     <button class="panel-tab active" id="tab-search">搜索结果</button>
@@ -1916,20 +1916,20 @@
   <!-- Center: controls + progress -->
   <div class="bar-center">
     <div class="controls">
-      <button class="ctrl-btn" id="btn-shuffle" title="随机播放">
+      <button class="ctrl-btn" id="btn-shuffle" title="随机播放" aria-label="随机播放">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
       </button>
-      <button class="ctrl-btn" id="btn-prev" title="上一首">
+      <button class="ctrl-btn" id="btn-prev" title="上一首" aria-label="上一首">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M2 2h2v10H2zm2 5L12 2v10L4 7z"/></svg>
       </button>
-      <button class="ctrl-btn" id="btn-play-pause" title="播放/暂停">
+      <button class="ctrl-btn" id="btn-play-pause" title="播放/暂停" aria-label="播放/暂停">
         <svg id="icon-play" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2.5l10 5.5-10 5.5V2.5z"/></svg>
         <svg id="icon-pause" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" style="display:none"><rect x="3" y="2" width="4" height="12" rx="1"/><rect x="9" y="2" width="4" height="12" rx="1"/></svg>
       </button>
-      <button class="ctrl-btn" id="btn-next" title="下一首">
+      <button class="ctrl-btn" id="btn-next" title="下一首" aria-label="下一首">
         <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M12 2h-2v10h2zm-2 5L2 2v10l8-5z"/></svg>
       </button>
-      <button class="ctrl-btn" id="btn-repeat" title="循环模式">
+      <button class="ctrl-btn" id="btn-repeat" title="循环模式" aria-label="循环模式">
         <svg id="icon-repeat-all" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 01-4 4H3"/></svg>
         <svg id="icon-repeat-one" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 014-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 01-4 4H3"/><line x1="11" y1="9" x2="11" y2="15"/></svg>
       </button>
@@ -1948,28 +1948,28 @@
 
   <!-- Right: volume + like (colour follows the album cover; theme dots removed by request) -->
   <div class="bar-right">
-    <button class="ctrl-btn" id="btn-sleep" title="睡眠定时">
+    <button class="ctrl-btn" id="btn-sleep" title="睡眠定时" aria-label="睡眠定时">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
       <span id="sleep-indicator"></span>
     </button>
-    <button class="ctrl-btn" id="btn-speed" title="播放速度 ([ 慢 · ] 快)">1×</button>
-    <button class="ctrl-btn" id="btn-tuner" title="节奏调节器">
+    <button class="ctrl-btn" id="btn-speed" title="播放速度 ([ 慢 · ] 快)" aria-label="播放速度">1×</button>
+    <button class="ctrl-btn" id="btn-tuner" title="节奏调节器" aria-label="节奏调节器">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="currentColor" stroke="none"/><circle cx="7" cy="18" r="2.2" fill="currentColor" stroke="none"/></svg>
     </button>
-    <button class="ctrl-btn" id="btn-immersive" title="沉浸模式 (F)">
+    <button class="ctrl-btn" id="btn-immersive" title="沉浸模式 (F)" aria-label="沉浸模式">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
     </button>
-    <button class="ctrl-btn" id="btn-visual" title="视觉模式">
+    <button class="ctrl-btn" id="btn-visual" title="视觉模式" aria-label="视觉模式">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14c2.5-5.2 5.2-5.2 8 0s5.5 5.2 8 0"/><path d="M4 10c2.5 5.2 5.2 5.2 8 0s5.5-5.2 8 0"/></svg>
     </button>
-    <button class="ctrl-btn" id="btn-queue" title="播放队列">
+    <button class="ctrl-btn" id="btn-queue" title="播放队列" aria-label="播放队列">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
     </button>
     <div class="volume-wrap">
       <svg class="vol-icon" width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M2 5h2.5L8 2v10L4.5 9H2V5zm9-2.5a6 6 0 010 9M8.5 5a3 3 0 010 4"/></svg>
-      <input type="range" id="volume-slider" min="0" max="100" value="80">
+      <input type="range" id="volume-slider" aria-label="音量" min="0" max="100" value="80">
     </div>
-    <button class="ctrl-btn" id="btn-like" title="喜欢">
+    <button class="ctrl-btn" id="btn-like" title="喜欢" aria-label="喜欢">
       <svg id="icon-heart" width="15" height="14" viewBox="0 0 15 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7.5 12S1 8 1 4a3.5 3.5 0 017 0 3.5 3.5 0 017 0c0 4-6.5 8-7.5 8z"/></svg>
       <svg id="icon-heart-filled" width="15" height="14" viewBox="0 0 15 14" fill="currentColor" style="display:none"><path d="M7.5 12S1 8 1 4a3.5 3.5 0 017 0 3.5 3.5 0 017 0c0 4-6.5 8-7.5 8z"/></svg>
     </button>
@@ -1998,7 +1998,7 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4c1.4 2.6 1.4 4.6 0 6.2C10.6 8.6 10.6 6.6 12 4z"/><path d="M19.6 9.5c-1.7 2.4-3.5 3.3-5.6 2.7 1-1.9 2.8-2.9 5.6-2.7z"/><path d="M4.4 9.5c2.8-.2 4.6.8 5.6 2.7-2.1.6-3.9-.3-5.6-2.7z"/><path d="M8 18.6c.4-2.9 1.7-4.4 3.8-4.6-.2 2.2-1.5 3.8-3.8 4.6z"/><path d="M16 18.6c-2.3-.8-3.6-2.4-3.8-4.6 2.1.2 3.4 1.7 3.8 4.6z"/></svg>
     <span>动漫</span>
   </button>
-  <button class="visual-option hidden" id="anime-change" title="换一张动漫图">
+  <button class="visual-option hidden" id="anime-change" title="换一张动漫图" aria-label="换一张动漫图">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>
     <span>换图</span>
   </button>
@@ -2019,9 +2019,9 @@
     <button id="tuner-reset">恢复默认</button>
   </div>
   <div class="tuner-presets" role="group" aria-label="预设">
-    <button data-preset="soft" title="动作更小、更柔和，适合抒情和夜间">柔和</button>
-    <button data-preset="standard" title="默认效果">标准</button>
-    <button data-preset="intense" title="鼓点更重、光效更强，适合电子和说唱">燃</button>
+    <button data-preset="soft" title="动作更小、更柔和，适合抒情和夜间" aria-label="动作更小、更柔和，适合抒情和夜间">柔和</button>
+    <button data-preset="standard" title="默认效果" aria-label="默认效果">标准</button>
+    <button data-preset="intense" title="鼓点更重、光效更强，适合电子和说唱" aria-label="鼓点更重、光效更强，适合电子和说唱">燃</button>
   </div>
 </div>
 
@@ -2048,7 +2048,7 @@
 <div id="queue-panel" class="hidden">
   <div class="queue-header">
     <span>播放队列</span>
-    <button id="queue-close">×</button>
+    <button id="queue-close" aria-label="关闭播放队列">×</button>
   </div>
   <div id="queue-list"></div>
 </div>
@@ -2116,7 +2116,7 @@ import { createGalaxy, createAurora, easePresence } from './visual-modes.js';
 import { FluidSpin } from './fluid-drag.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES, decodeAnimation, syncedFrame } from './anime-stage.js';
-import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
+import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
 // ===================================================================
 // SCENE SETUP
@@ -3707,6 +3707,9 @@ let _orbitStep = 0, _orbitStepTarget = 0; // orbit ring notch rotation
 let gridPulse = 0;       // 0..1 glow on each grid beat, scaled by tempo confidence
 let _bpmFrame = 0;
 let beatFlash   = 0;
+// At most three light flashes in any second (WCAG 2.3.1); movement is never limited.
+const flashLimiter = new FlashLimiter(3, 0.25);
+let _kickLight = 1;      // light gain of the latest kick (1, or 0.25 when it was over the limit)
 let spherePulse = 0;
 let pendingShockwave2 = 0;
 let _beatShake = 0;
@@ -4160,7 +4163,8 @@ function animate() {
   // vocals and snares from triggering extra pulses between beats.
   const { onBeat, strength: beatStrength } = beatDetector.update(bassFluxLevel, time, delta, VIZ.sens);
   if (onBeat) {
-    beatFlash     = Math.min((0.26 + beatStrength * 0.20) * VIZ.beat, 0.85);
+    _kickLight    = flashLimiter.gain(time);
+    beatFlash     = Math.max(beatFlash, Math.min((0.26 + beatStrength * 0.20) * VIZ.beat, 0.85) * _kickLight);
     spherePulse   = (0.15 + beatStrength * 0.10) * VIZ.beat;
     _beatShake    = 0;   // calm-motion rule: the camera never shakes
     _beatHueBurst = 0.3;
@@ -4182,7 +4186,7 @@ function animate() {
   const g = VIZ.groove;
   const snare = !onBeat && snareDetector.update(snareFluxLevel, time, delta, VIZ.sens);
   if (snare.onBeat && g > 0) {
-    snareHit = Math.min(1, 0.55 + snare.strength * 0.3);
+    snareHit = Math.max(snareHit, Math.min(1, 0.55 + snare.strength * 0.3) * flashLimiter.gain(time));
     _twistDir = -_twistDir;
     // Snares change light only (ring flash + glow), never the orb's motion.
   }
@@ -4455,7 +4459,7 @@ function animate() {
   });
 
   // ── Terrain point light — bass drives steady glow, flux adds sharp snap ──
-  sphereLight.intensity = 1.2 + _sBass * 1.5 + beatFlash * 1.6 + fluxLevel * 1.0 + Math.abs(ring) * 2.5 * VIZ.scene;
+  sphereLight.intensity = 1.2 + _sBass * 1.5 + beatFlash * 1.6 + fluxLevel * 1.0 + Math.abs(ring) * 2.5 * VIZ.scene * _kickLight;
   sphereLight.color.lerp(sphereMat.uniforms.uColor2.value, 0.04);
 
   // ── Expanding shockwaves (thin torus rings, not filled disks) ─────
@@ -4649,7 +4653,7 @@ function animate() {
     if (bloomPass.enabled) {
       const _st = time - _songTransAt;
       const _flare = _st > 0.35 && _st < 3 ? Math.exp(-(_st - 0.35) / 0.6) * 1.1 : 0;
-      bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0 + _flare + countIn.flash * 1.2
+      bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0 * _kickLight + _flare + countIn.flash * 1.2
         + (snareHit * 0.35 + gridPulse * 0.18 + hatHit * 0.12) * VIZ.groove) * VIZ.glow;
       // Large glowing surfaces (aurora) need less bloom than thin lines (orb).
       bloomPass.strength *= 1 - 0.55 * presence.aurora - 0.2 * presence.galaxy;

@@ -32,6 +32,7 @@ To update later: `git pull && npm run install:mac`.
 - Electron main/renderer separation with a local API lifecycle managed by the
   desktop host.
 - A custom 3D visualiser with user-tunable rhythm and motion controls.
+- Beat-driven light is rate-limited to three flashes per second (WCAG 2.3.1); movement is not limited.
 - A quiet interface around the scene: one type scale, three zones with one job each (library sheet, lyrics on the scene, transport dock; the cover and title appear once, in the dock), equal-sized icon buttons and a single solid play button.
 - Session-cookie redaction before request or response data reaches logs.
 - Electron web security remains enabled, and the companion API binds only to
