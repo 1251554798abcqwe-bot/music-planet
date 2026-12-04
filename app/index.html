@@ -1846,6 +1846,7 @@ import { UnrealBloomPass } from './vendor/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from './vendor/postprocessing/Pass.js';
 import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations, findInterludes, countdownAt } from './lyrics.js';
 import { extractPalette } from './palette.js';
+import { mixScene } from './colour-mixer.js';
 import { bestOf, UrlCache } from './song-loader.js';
 import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP } from './crossfade.js';
 import { createGalaxy, createAurora, easePresence } from './visual-modes.js';
@@ -3477,6 +3478,7 @@ let _envFrame = 0;
 // Song-change transition: the orb inhales, then flares in the new colours.
 let _songTransAt = -10;
 let _tColor1 = new THREE.Color(0x2A0B3D);
+const _tColor3 = new THREE.Color(0xb070ff);   // second line colour target (colour mixer)
 let _tColor2 = new THREE.Color(0x7A2CFF);
 let _mixHue = 0, _mixCssFrame = 0;
 
@@ -3982,9 +3984,7 @@ function animate() {
   }
   sphereMat.uniforms.uColor1.value.lerp(_tColor1, _cf);
   sphereMat.uniforms.uColor2.value.lerp(_tColor2, _cf);
-  // Second line colour: the eased environment colour at full strength.
-  _envCurrent.getHSL(_hslScratch3);
-  sphereMat.uniforms.uColor3.value.setHSL(_hslScratch3.h, Math.max(_hslScratch3.s, 0.9), 0.5);
+  sphereMat.uniforms.uColor3.value.lerp(_tColor3, _cf);
   // Color energy model — hue follows the current theme/album target, lightness breathes with music
   // Bug fix: prior block clamped sat from ~1.0 down to 0.45 and lightness from 0.587 down to 0.55 on beats — making beats look DEAD.
   // Also used to hard-clamp hue to [0.695,0.745] (blue-violet) every frame, which silently overrode
@@ -4321,32 +4321,27 @@ function extractAccentColor(imgUrl, callback) {
 }
 
 function applyAccentColor(cssColor, threeColor, palette = null) {
-  // Album art drives CSS accent tokens and (per user request) the orb's target colors too.
-  const hsl = {};
-  threeColor.getHSL(hsl);
-  const h = hsl.h;
-  const s = Math.min(hsl.s * 1.25, 0.70);
-  const baseL = Math.min(Math.max(hsl.l * 1.7, 0.46), 0.62);
+  // Every colour the scene uses comes out of the colour mixer (colour-mixer.js):
+  // the cover's two colours, each tuned for its own hue, plus mixes of the two.
+  if (!palette) { const hsl = {}; threeColor.getHSL(hsl); palette = { primary: [hsl.h, hsl.s, hsl.l], secondary: [hsl.h, hsl.s, hsl.l], vivid: hsl.s > 0.12 }; }
+  const mix = mixScene(palette);
+  const col = (c) => new THREE.Color().setHSL(c[0], c[1], c[2]);
 
-  const accent  = new THREE.Color().setHSL(h, s, baseL);
-  const accent2 = new THREE.Color().setHSL(h, Math.min(s * 0.85, 0.60), Math.min(baseL + 0.14, 0.72));
-
+  const accent = col(mix.ui), accent2 = col(mix.ui2);
   const html = document.documentElement;
   html.style.setProperty('--accent',  '#' + accent.getHexString());
   html.style.setProperty('--accent2', '#' + accent2.getHexString());
-
   const ar = Math.round(accent.r * 255), ag = Math.round(accent.g * 255), ab = Math.round(accent.b * 255);
   html.style.setProperty('--accent-glow', `rgba(${ar},${ag},${ab},0.18)`);
-  // Orb target colors — same hue, same dark/bright split as the theme-dot palette (THEME_SPHERE),
-  // so per-song album art now drives the sphere too. In 'mix' mode this gets overwritten again on
-  // the next frame by the hue-cycling loop, same precedence the CSS accent vars already had.
-  // Two-tone orb: bright lines in the cover's main colour, interior in its
-  // second colour. Rings, comets and glow take the second colour too, easing
-  // over (see _envTarget in animate) instead of snapping.
-  const h2 = palette ? palette.secondary[0] : h;
-  _tColor1.setHSL(h2, 0.90, 0.13);
-  _tColor2.setHSL(h, 1.00, 0.50);
-  if (state.theme !== 'mix') _envTarget.setHSL(h2, 0.85, palette?.vivid === false ? 0.38 : 0.48);
+
+  // Orb: interior in the deep tone of the second colour; lines run from the
+  // main colour (uColor2) to the second (uColor3). Rings, glow, sky clouds and
+  // the galaxy rim take the glow tone, easing over (see _envTarget in animate).
+  _tColor1.setHSL(...mix.deep);
+  _tColor2.setHSL(...mix.line);
+  _tColor3.setHSL(...mix.line2);
+  if (state.theme !== 'mix') _envTarget.setHSL(...mix.glow);
+  threeColor = col(mix.line);
   // Feed raw album color to Liquid Aura (clamped independently inside updateLiquidAccent)
   updateLiquidAccent(threeColor);
 }
@@ -5387,6 +5382,7 @@ function applyTheme(name) {
     const sphereColors = THEME_SPHERE[name] ?? THEME_SPHERE.violet;
     _tColor1.setHex(sphereColors.c1);
     _tColor2.setHex(sphereColors.c2);
+    _tColor3.setHex(sphereColors.c2).offsetHSL(0.08, 0, 0.05);
     const themeColor = new THREE.Color(sphereColors.c2);
     applyEnvColor(themeColor);
     _envTarget.copy(themeColor);
