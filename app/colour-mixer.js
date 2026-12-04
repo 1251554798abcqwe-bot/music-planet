@@ -101,7 +101,11 @@ export function luminance([h, s, l]) {
  */
 export function calm(c, target = 0.5) {
   const y = luminance(c);
-  return y <= target ? c : [c[0], c[1], Math.max(0.46, c[2] - (y - target) * 0.4)];
+  if (y <= target) return c;
+  // Yellow is the one hue that turns muddy when darkened (dark yellow is olive), so it keeps
+  // more of its lightness; its glow is held back by the scene's glare control instead.
+  const d = Math.abs(((c[0] % 1) + 1) % 1 - 0.15), yellow = Math.max(0, 1 - d / 0.08);
+  return [c[0], c[1], Math.max(0.46 + 0.08 * yellow, c[2] - (y - target) * 0.4)];
 }
 
 /**
