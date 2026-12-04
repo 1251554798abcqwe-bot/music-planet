@@ -2035,7 +2035,7 @@
 <!-- VIZ TUNER PANEL (rows are built by buildTunerPanel()) -->
 <div id="tuner-panel" class="hidden">
   <div class="tuner-title">
-    <span>节奏调节器 <em id="tuner-bpm" style="font-style:normal;opacity:.55;font-weight:500"></em></span>
+    <span>节奏调节器 <em id="tuner-bpm" style="font-style:normal;opacity:.55;font-weight:500"></em> <em id="tuner-char" style="font-style:normal;opacity:.55;font-weight:500;margin-left:6px"></em></span>
     <button id="tuner-reset">恢复默认</button>
   </div>
   <div class="tuner-presets" role="group" aria-label="预设">
@@ -2151,6 +2151,7 @@ import { createGalaxy, createAurora, easePresence } from './visual-modes.js';
 import { FluidSpin } from './fluid-drag.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES, decodeAnimation, syncedFrame } from './anime-stage.js';
+import { character, easeCharacter, NEUTRAL } from './colour-character.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
 // ===================================================================
@@ -3555,7 +3556,7 @@ scene.add(sparks);
 
 function burstSparks(strength, orbScale) {
   if (audio.paused) return;
-  const n = Math.round((8 + strength * 12) * VIZ.sparks);
+  const n = Math.round((8 + strength * 12) * VIZ.sparks * CHAR.sparks);
   for (let j = 0; j < n; j++) {
     const i = sparkNext; sparkNext = (sparkNext + 1) % MAX_SPARKS;
     // Random point on the orb surface, flying outward with a little tangential spin.
@@ -3844,6 +3845,9 @@ let _envFrame = 0;
 // Song-change transition: the orb inhales, then flares in the new colours.
 let _songTransAt = -10;
 let _tColor1 = new THREE.Color(0x2A0B3D);
+// Colour character (colour-character.js): how the current colours behave. Eased, so a new
+// song changes the scene's manner over a couple of seconds, never at once.
+const CHAR = Object.assign({}, NEUTRAL); let _charTarget = NEUTRAL;
 let _glare = 0, _glareTarget = 0;   // how light the current colours are (0 deep .. 1 very light)
 const _tColor3 = new THREE.Color(0xb070ff);   // second line colour target (colour mixer)
 let _tColor2 = new THREE.Color(0x7A2CFF);
@@ -4279,10 +4283,12 @@ function animate() {
   // Steady breathing (rate no longer changes with loudness)
   // The orb's own pace follows the playback speed: slowed songs float slower.
   playSpeed.eased += (playSpeed.rate - playSpeed.eased) * (1 - Math.exp(-delta / 0.8));
-  _breathePhase  += delta * 0.72 * playSpeed.eased;
-  _breathe2Phase += delta * 1.37 * playSpeed.eased;
+  easeCharacter(CHAR, _charTarget, 1 - Math.exp(-delta / 1.6));
+  kickSwell.attackTau = CHAR.attack; kickSwell.releaseMul = CHAR.release;
+  _breathePhase  += delta * 0.72 * playSpeed.eased * CHAR.breatheRate;
+  _breathe2Phase += delta * 1.37 * playSpeed.eased * CHAR.breatheRate;
   // Amplitude grows slightly with audio energy — sphere breathes deeper during music
-  const _bAmp = 0.025 + _sAudio * 0.02;   // slightly deeper breaths when the music is louder
+  const _bAmp = (0.025 + _sAudio * 0.02) * CHAR.breathe;   // slightly deeper breaths when the music is louder
   const _breathe = Math.sin(_breathePhase) * _bAmp + Math.sin(_breathe2Phase) * (_bAmp * 0.51);
   // Calm-motion rule: the orb only (1) turns steadily (a little further on each kick),
   // (2) breathes gently, and (3) swells once on each kick. Snares, hats,
@@ -4291,8 +4297,8 @@ function animate() {
   // every kick — same direction every time, so it reads as one steady,
   // rhythmic motion rather than a jolt.
   const ring = kickSwell.update(delta);
-  sphere.rotation.y += delta * (0.10 * playSpeed.eased + ring * 2.2);
-  sphere.rotation.x += delta * (0.03 * playSpeed.eased + ring * 0.6);
+  sphere.rotation.y += delta * (0.10 * playSpeed.eased + ring * 2.2) * CHAR.spin;
+  sphere.rotation.x += delta * (0.03 * playSpeed.eased + ring * 0.6) * CHAR.spin;
   // Drag feels like water (fluid-drag.js): the spin eases toward the pointer,
   // glides after release, and the soft body leans and ripples with every
   // change of speed.
@@ -4374,7 +4380,7 @@ function animate() {
   sphereMat.uniforms.uHigh.value       = Math.min(_sHigh * 1.30, 1.0);
   sphereMat.uniforms.uBeatFlash.value  = beatFlash;
   sphereMat.uniforms.uFlux.value       = fluxLevel * 0.95;
-  sphereMat.uniforms.uSpikeMul.value   = VIZ.spike;
+  sphereMat.uniforms.uSpikeMul.value   = VIZ.spike * CHAR.spike;
   sphereMat.uniforms.uKick.value       = kickSwell.value;
 
   // Mix theme — hue cycles through full spectrum, speed follows audio energy
@@ -4710,6 +4716,7 @@ function animate() {
       bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0 * _kickLight + _flare + countIn.flash * 1.2
         + (snareHit * 0.35 + gridPulse * 0.18 + hatHit * 0.12) * VIZ.groove) * VIZ.glow;
       // Large glowing surfaces (aurora) need less bloom than thin lines (orb).
+      bloomPass.radius = CHAR.glow;   // gentle colours spread their glow wider
       bloomPass.strength *= 1 - 0.55 * presence.aurora - 0.2 * presence.galaxy;
       // Light colours bloom to white much sooner than deep ones (user: "浅颜色的亮 太亮了").
       _glare += (_glareTarget - _glare) * Math.min(1, delta * 2);
@@ -4755,6 +4762,8 @@ function applyAccentColor(cssColor, threeColor, palette = null) {
   if (!palette) { const hsl = {}; threeColor.getHSL(hsl); palette = { primary: [hsl.h, hsl.s, hsl.l], secondary: [hsl.h, hsl.s, hsl.l], vivid: hsl.s > 0.12 }; }
   const mix = mixScene(palette);
   _glareTarget = mix.glare;
+  _charTarget = character(palette);
+  { const el = document.getElementById('tuner-char'); if (el) el.textContent = _charTarget.name ? `颜色性格：${_charTarget.name}` : ''; }
   const col = (c) => new THREE.Color().setHSL(c[0], c[1], c[2]);
 
   const accent = col(mix.ui), accent2 = col(mix.ui2);

@@ -213,17 +213,19 @@ export class KickSwell {
     this.value = 0;
     this.target = 0;
     this.decayTau = 0.12;
+    this.attackTau = 0.022;   // colour character: lively colours swell faster
+    this.releaseMul = 1;      // and gentle colours let go more slowly
   }
 
   strike(amount, beatInterval) {
     this.target = Math.max(this.target, amount);
     // Decay to ~5% by the next beat: e^(-interval / tau) = 0.05 → tau = interval / 3.
-    this.decayTau = Math.min(Math.max(beatInterval / 3, 0.06), 0.35);
+    this.decayTau = Math.min(Math.max(beatInterval / 3 * this.releaseMul, 0.06), 0.42);
   }
 
   update(dt) {
     // Fast attack towards the strike, then exponential release.
-    this.value += (this.target - this.value) * (1 - Math.exp(-dt / 0.022));
+    this.value += (this.target - this.value) * (1 - Math.exp(-dt / this.attackTau));
     this.target *= Math.exp(-dt / this.decayTau);
     if (this.value < 1e-4 && this.target < 1e-4) this.value = this.target = 0;
     return this.value;
