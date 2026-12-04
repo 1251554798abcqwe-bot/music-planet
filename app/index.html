@@ -1720,6 +1720,14 @@
 
   /* The cover never grows into the orb on small windows */
   #right-art-wrap { width: min(100%, max(140px, 30vh)); }
+
+  /* Smaller windows: the tool cluster keeps its full size; the song info gives way first */
+  .bar-right .ctrl-btn, .bar-right .volume-wrap { flex-shrink: 0; }
+  @media (max-width: 1320px) and (min-width: 761px) {
+    #bottom-bar { grid-template-columns: minmax(120px, 1fr) minmax(260px, 1.6fr) auto; column-gap: 14px; }
+    #volume-slider { width: 64px; }
+    .controls { gap: 10px; }
+  }
 </style>
 </head>
 <body>
