@@ -82,7 +82,7 @@ const GALAXY_VERT = `
     float twinkle = 0.86 + 0.14 * sin(uTime * (0.9 + aRnd.y * 0.5) + aRnd.z);
     // Stars overlap heavily near the core, so each one is dimmer there.
     float thin = mix(0.34, 1.0, smoothstep(0.0, 0.7, r));
-    vBright = (0.85 + level * 1.0 + uKick * 1.5 * exp(-r * 1.1) + uLight * 0.3) * twinkle * thin;
+    vBright = (0.85 + level * 0.75 + uKick * 0.9 * exp(-r * 1.1) + uLight * 0.2) * twinkle * thin;
     vMix = smoothstep(0.08, 1.5, r);
     gl_PointSize = clamp(aRnd.y * (1.0 + level * 0.35) * uPx / max(-mv.z, 0.6), 1.0, 28.0);
   }
@@ -115,7 +115,10 @@ const GALAXY_FRAG = `
     // A quarter of the stars keep a colour of their own, like real ones: blue-white, gold, rose.
     vec3 own = vPop < 0.10 ? vec3(0.72, 0.84, 1.0) : (vPop < 0.18 ? vec3(1.0, 0.82, 0.52) : vec3(1.0, 0.56, 0.72));
     col = mix(col, own * (0.6 + 0.4 * length(col)), step(vPop, 0.25) * 0.6 * arm);
-    gl_FragColor = vec4(col * vBright, soft * 0.8 * uPresence);
+    // Bright colours flash less: the lighter a star already is, the smaller its share of the beat's light.
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    float flash = max(vBright - 0.85, 0.0) * mix(1.0, 0.4, smoothstep(0.3, 0.75, lum));
+    gl_FragColor = vec4(col * (min(vBright, 0.85) + flash), soft * 0.8 * uPresence);
   }
 `;
 
@@ -182,12 +185,12 @@ export function createGalaxy(THREE, { count = 9000, glowTexture = null } = {}) {
       group.rotation.z = 0.22 + Math.sin(m.time * 0.05) * 0.06;
       if (haze) {
         haze.material.color.copy(m.colorA).lerp(m.colorB, 0.35);
-        haze.material.opacity = presence * Math.min(0.5, 0.2 + m.bass * 0.12 + m.kick * 0.5);
+        haze.material.opacity = presence * Math.min(0.42, 0.2 + m.bass * 0.10 + m.kick * 0.3);
         haze.scale.setScalar(4.6 * (1 + m.kick * 0.5) * presence + 0.001);
       }
       if (core) {
         core.material.color.copy(tmp.copy(m.colorA).lerp(tmp.clone().set(0xffffff), 0.45));
-        core.material.opacity = presence * Math.min(0.6, 0.22 + m.bass * 0.14 + m.kick * 1.0);
+        core.material.opacity = presence * Math.min(0.46, 0.22 + m.bass * 0.10 + m.kick * 0.5);
         core.scale.setScalar((0.8 + m.bassPulse * 1.5 + m.kick * 1.2) * presence);
       }
     },
@@ -240,21 +243,30 @@ const AURORA_FRAG = `
     // Patchy arcs: some stretches of each curtain glow, others rest, drifting slowly.
     float glowPatch = smoothstep(0.25, 0.75, noise(u * 3.2 + uSeed * 4.0 + uTime * 0.03));
     sides *= 0.18 + 0.82 * glowPatch;
-    float energy = 0.34 + uBass * 0.45 + uKick * 1.0 + uMid * 0.15 + uLight * 0.2;
     // Colour: bands of neighbouring hues drift slowly along each curtain (time only, never the
     // beat), and the light changes colour with height like a real aurora: main colour low down,
     // the cover's second colour through the middle, the surrounding colour at the top, and a
     // thin fringe of a further hue along the hem.
     float band = noise(u * 2.6 + uSeed * 3.1 + uTime * 0.018) + 0.35 * noise(u * 7.0 - uTime * 0.011 + uSeed * 1.7) - 0.675;
     float hue = band * 2.6 + (uSeed - 4.5) * 0.14;
-    vec3 low = vivid(hueRot(uColorA, hue), 1.3) * 0.9;
-    vec3 midc = vivid(hueRot(uColorC, hue * 0.6 - 0.3), 1.35) * 0.42;   // dimmer than the hem: four curtains add up
-    vec3 top = vivid(hueRot(uColorB, -hue * 0.8 + 0.5), 1.25);
+    // Pale covers get a stronger saturation lift, so the curtains are never just grey-blue.
+    float mx = max(uColorA.r, max(uColorA.g, uColorA.b)), mn = min(uColorA.r, min(uColorA.g, uColorA.b));
+    float pale = 1.0 - smoothstep(0.25, 0.6, (mx - mn) / max(mx, 0.001));
+    float lift = 1.0 + pale * 0.9;
+    vec3 low = vivid(hueRot(uColorA, hue), 1.3 * lift) * 0.9;
+    vec3 midc = vivid(hueRot(uColorC, hue * 0.6 - 0.3), 1.35 * lift) * 0.42;   // dimmer than the hem: four curtains add up
+    vec3 top = vivid(hueRot(uColorB, -hue * 0.8 + 0.5), 1.25 * lift);
     vec3 col = mix(low, midc, smoothstep(0.04, 0.42, v));
     col = mix(col, top, smoothstep(0.38, 1.0, v));
     float fringe = exp(-v * 16.0) * smoothstep(0.0, 0.03, v);
     col = mix(col, vivid(hueRot(uColorA, hue + 1.5), 1.4), fringe * 0.75);
-    col = mix(col, vec3(1.0), hem * 0.2);
+    col = mix(col, vec3(1.0), hem * 0.12);
+    // Light: a steady base plus the music's share, which has a soft ceiling and is smaller
+    // for colours that are already bright, so a beat brightens the curtain without a white flash.
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    float beat = uBass * 0.4 + uKick * 0.55 + uMid * 0.15 + uLight * 0.12;
+    beat = 0.7 * (1.0 - exp(-beat / 0.7)) * mix(1.0, 0.45, smoothstep(0.3, 0.75, lum));
+    float energy = 0.34 + beat;
     float a = (body + hem) * rays * sides * energy * uGain * uPresence * (0.86 + 0.14 * vFold);
     gl_FragColor = vec4(col * a, a);
   }
