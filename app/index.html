@@ -3301,6 +3301,7 @@ let time = 0;
 const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: [] };
 let _immBlend = 0;   // 0..1, eased in animate() for the camera move
 const playSpeed = { rate: 1, pitch: false, eased: 1 };
+let _warmFrames = 4;
 let _modeFadeUntil = 0;   // both canvases render until this time during a mode crossfade
 if (localStorage.getItem('mp_roma') === '0') document.body.classList.add('no-roma');
 // Count-in: target set by tickImmersiveLyrics, eased in animate().
@@ -3472,10 +3473,14 @@ function updateLiquidAccent(threeColor) {
 }
 
 let _laDpr = 1;
+// Highest scale this Mac keeps smooth: starts at device resolution and steps
+// down when frames run long (the field is a soft blur, so it costs little
+// sharpness; measured 43 fps at 2x on a 2200x1400 canvas).
+let _laDprCap = 2, _laSlow = 0, _laFrameAvg = 16;
 function _resizeLiquidCanvas() {
   if (!_laCanvas) return;
   // Render at device resolution — the old CSS-pixel canvas was blurry on retina.
-  _laDpr = Math.min(window.devicePixelRatio || 1, 2);
+  _laDpr = Math.min(window.devicePixelRatio || 1, _laDprCap);
   _laCanvas.width  = Math.round(window.innerWidth  * _laDpr);
   _laCanvas.height = Math.round(window.innerHeight * _laDpr);
 }
@@ -3573,7 +3578,7 @@ function _renderLiquidAura(dt) {
   // Upscale the buffer to the full canvas — bilinear smoothing = seamless blend
   _laCtx.globalCompositeOperation = 'source-over';
   _laCtx.imageSmoothingEnabled = true;
-  _laCtx.imageSmoothingQuality = 'high';
+  _laCtx.imageSmoothingQuality = 'medium';
   _laCtx.drawImage(_laBuf, 0, 0, W, H);
 
   // ── Particles — faint stars drifting up through the aurora
@@ -3605,9 +3610,17 @@ function _animateLiquid() {
   if ((state.visualMode !== 'liquidAura' && performance.now() > _modeFadeUntil) || document.hidden) return;
   const now = performance.now() / 1000;
   if (_laLastFrameTime === 0) _laLastFrameTime = now;
-  const dt = Math.min(now - _laLastFrameTime, 0.05);
+  const rawDt = now - _laLastFrameTime;
+  const dt = Math.min(rawDt, 0.05);
   _laLastFrameTime = now;
   _renderLiquidAura(dt);
+  // Adaptive resolution: ~1.5 s of frames slower than 50 fps → step down.
+  if (rawDt > 0 && rawDt < 0.25) _laFrameAvg += (rawDt * 1000 - _laFrameAvg) * 0.08;
+  _laSlow = _laFrameAvg > 20 ? _laSlow + 1 : 0;
+  if (_laSlow > 75 && _laDprCap > 1) {
+    _laDprCap = Math.max(1, _laDprCap - 0.25); _laSlow = 0; _laFrameAvg = 16;
+    _resizeLiquidCanvas();
+  }
 }
 _animateLiquid();
 
@@ -4189,6 +4202,10 @@ function animate() {
       speed: playSpeed.eased, colorA: sphereMat.uniforms.uColor2.value, colorB: _envCurrent, pxScale: renderer.domElement.height };
     galaxy.setPresence(presence.galaxy); galaxy.update(m);
     aurora.setPresence(presence.aurora); aurora.update(m);
+    // First frames: draw both once while fully transparent, so their shaders
+    // and buffers are ready and the first switch to them does not hitch
+    // (measured 381 ms on the first switch without this).
+    if (_warmFrames > 0) { _warmFrames--; galaxy.object.visible = aurora.object.visible = true; }
   }
 
   if (state.visualMode !== 'liquidAura' || performance.now() < _modeFadeUntil) {
