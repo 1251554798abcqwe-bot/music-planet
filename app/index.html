@@ -1853,7 +1853,7 @@ import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP } from './crossfade.js';
 import { createGalaxy, createAurora, easePresence } from './visual-modes.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES, decodeAnimation, syncedFrame } from './anime-stage.js';
-import { AudioFeatures, BeatDetector, TempoTracker, KickSwell, DelayLine, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
+import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
 // ===================================================================
 // SCENE SETUP
@@ -3279,6 +3279,8 @@ let audioFeatures = null;
 const featureDelay = new DelayLine(1);
 let sourceNode = null;
 let lookaheadNode = null;
+const tempoEst = new TempoEstimator();
+let _tempoTick = 0;
 // Position of the sound being HEARD now (the output runs LOOKAHEAD behind the decks).
 function heardTime() { return Math.max(0, audio.currentTime - (lookaheadNode ? LOOKAHEAD * audio.playbackRate : 0)); }
 let compressor = null;
@@ -3350,6 +3352,12 @@ function updateAudio(dt) {
 
   const now = performance.now() / 1000;
   featureDelay.push(now, audioFeatures.update(dataArray, onsetArray, dt).snapshot());
+  // Tempo: the whole mix's rhythm goes into the estimator while music plays;
+  // twice a second its steady value becomes the beat grid's period.
+  if (!audio.paused) {
+    tempoEst.push(dt, audioFeatures.rawFlux);
+    if ((_tempoTick += dt) >= 0.5) { _tempoTick = 0; const bpm = tempoEst.update(); if (bpm) tempo.setPeriod(60 / bpm, time); }
+  }
   const f = featureDelay.read(now - playbackDelay(audioCtx, VIZ.syncMs, LOOKAHEAD, REACTION_LEAD));
   if (!f) return;
   bassLevel       = f.bass;
@@ -3827,6 +3835,8 @@ window.__nebulaDebug = {
   get bass() { return _dbg.bass; }, get kicks() { return _dbg.kicks; },
   get bpm() { return tempo.bpm; },
   get level() { return audioLevel; },
+  get tempoEst() { return tempoEst.bpm; },
+  get rawOnsets() { const f = audioFeatures; return f ? [f.rawFlux, f.rawKick, f.rawSnare, f.rawHat] : [0, 0, 0, 0]; },
   get rawKick() { return audioFeatures ? audioFeatures.kickFlux : 0; },   // undelayed: the sound being analysed now
   get latency() { return { output: audioCtx?.outputLatency, base: audioCtx?.baseLatency, syncMs: VIZ.syncMs, visualDelay: playbackDelay(audioCtx, VIZ.syncMs, LOOKAHEAD, REACTION_LEAD), sampleRate: audioCtx?.sampleRate }; },
   get orbRot() { return [sphere.rotation.x, sphere.rotation.y]; },
@@ -4438,7 +4448,16 @@ async function api(path) {
 }
 
 async function searchSongs(q) {
-  const data = await api(`/search?keywords=${encodeURIComponent(q)}&limit=30&type=1`);
+  // /cloudsearch returns each song with its album cover (al.picUrl) and
+  // duration; the older /search has neither cover nor dt, which left the
+  // result list without thumbnails. It stays as the fallback.
+  const kw = encodeURIComponent(q);
+  try {
+    const data = await api(`/cloudsearch?keywords=${kw}&limit=30&type=1`);
+    const songs = data.result?.songs;
+    if (songs?.length) return songs;
+  } catch (_) { /* fall back */ }
+  const data = await api(`/search?keywords=${kw}&limit=30&type=1`);
   return data.result?.songs || [];
 }
 
@@ -5182,6 +5201,8 @@ async function playIndex(idx, _skipCount = 0, opts = {}) {
     started = true;
     _startInFlight = 0;
     _corsRetriedSrc = '';
+    tempoEst.reset();   // new song, new tempo (known again after ~5 s)
+    tempo.awaitTempo();
 
     // Blend: equal-power, the same length both ways.
     const overlap = wasPlaying ? Math.max(0.05, opts.overlap ?? MANUAL_OVERLAP) : 0;

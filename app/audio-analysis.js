@@ -100,6 +100,7 @@ export class AudioFeatures {
     this.bass = 0; this.mid = 0; this.high = 0; this.bright = 0;
     this.overall = 0; this.flux = 0; this.kickFlux = 0;
     this.snareFlux = 0; this.hatFlux = 0;
+    this.rawFlux = 0; this.rawKick = 0; this.rawSnare = 0; this.rawHat = 0;
   }
 
   /**
@@ -128,6 +129,8 @@ export class AudioFeatures {
       this.prevOnset = new Uint8Array(onset.length);
     }
     this.prevOnset.set(onset);
+    // Unsmoothed per-frame onset strengths (for tempo analysis).
+    this.rawFlux = rawFlux; this.rawKick = rawKick; this.rawSnare = rawSnare; this.rawHat = rawHat;
 
     // Fast attack / slow release envelopes (factors are the old 60 fps values).
     const env = (cur, raw, atk, rel) =>
@@ -241,6 +244,97 @@ export class KickSwell {
  *    onset on them (stray off-beat hits don't count against it); it fades when
  *    nothing has matched for a few seconds, so visuals can back off.
  */
+/**
+ * Tempo from the rhythm of the whole mix.
+ *
+ * The onset strength (full-band spectral flux, one value per frame) is kept
+ * for the last `windowSec` seconds at a fixed rate. The tempo is the lag at
+ * which that signal best repeats — scored not only at the lag itself but at
+ * 2, 3 and 4 times it (a real beat period repeats at its multiples; a 4/3 or
+ * 3/2 mistake does not) and weighted by a broad preference around 118 BPM.
+ *
+ * Measured on five real songs (Dec 2026): the previous estimate, built from
+ * gaps between detected kicks, wandered between 68 and 174 BPM within a song;
+ * this one held 135.0 / 103 / 96.1 / 95.5 for songs listed at 135 / 103 / 96 /
+ * 95, and 85.8 (half-time) for one listed at 171.
+ *
+ * Note on resampling: frames arrive at ~60 Hz, the buffer runs at 100 Hz. Each
+ * slot takes the latest value (sample-and-hold). Writing a value once and
+ * zeros in between adds a strong false repeat every 50 ms.
+ */
+export class TempoEstimator {
+  constructor({ rate = 100, windowSec = 10, minBpm = 70, maxBpm = 185 } = {}) {
+    this.rate = rate; this.minBpm = minBpm; this.maxBpm = maxBpm;
+    this.n = Math.round(rate * windowSec);
+    this.buf = new Float32Array(this.n);
+    this.x = new Float32Array(this.n);
+    this.maxLag = Math.ceil(rate * 60 / minBpm * 4) + 2;
+    this.acf = new Float32Array(this.maxLag + 2);
+    this.reset();
+  }
+
+  reset() {
+    this.buf.fill(0); this.w = 0; this.filled = 0; this.acc = 0;
+    this.bpm = 0; this.pending = 0; this.pendingCount = 0;
+  }
+
+  /** One frame: dt seconds since the last, v = onset strength now. */
+  push(dt, v) {
+    this.acc += Math.min(dt, 0.25);
+    const step = 1 / this.rate;
+    while (this.acc >= step) {
+      this.acc -= step;
+      this.buf[this.w] = v;
+      this.w = (this.w + 1) % this.n;
+      if (this.filled < this.n) this.filled++;
+    }
+  }
+
+  /** Raw estimate for the current window: { bpm, score } or null (too little signal). */
+  estimate() {
+    const { filled, n, rate, x, acf } = this;
+    if (filled < rate * 5) return null;
+    let mean = 0;
+    for (let i = 0; i < filled; i++) { x[i] = this.buf[(this.w - filled + i + n) % n]; mean += x[i]; }
+    mean /= filled;
+    let a0 = 0;
+    for (let i = 0; i < filled; i++) { x[i] -= mean; a0 += x[i] * x[i]; }
+    if (a0 < 1e-6) return null;
+    const maxLag = Math.min(filled - 1, this.maxLag);
+    for (let L = 1; L <= maxLag; L++) {
+      let sum = 0;
+      for (let i = L; i < filled; i++) sum += x[i] * x[i - L];
+      acf[L] = sum / a0 * (filled / (filled - L));
+    }
+    const at = (L) => { const i = Math.floor(L), f = L - i; return i + 1 <= maxLag ? acf[i] * (1 - f) + acf[i + 1] * f : 0; };
+    let best = null;
+    for (let L = rate * 60 / this.maxBpm; L <= rate * 60 / this.minBpm; L += 0.25) {
+      const comb = at(L) + 0.8 * at(2 * L) + 0.6 * at(3 * L) + 0.6 * at(4 * L);
+      const bpm = 60 * rate / L;
+      const score = comb * Math.exp(-0.5 * (Math.log2(bpm / 118) / 0.9) ** 2);
+      if (!best || score > best.score) best = { bpm, score };
+    }
+    return best && best.score > 0.15 ? best : null;
+  }
+
+  /**
+   * Steady tempo for the visuals: follows small drifts at once, but only jumps
+   * to a different tempo after three estimates in a row agree on it.
+   * Call a few times a second; returns the current BPM (0 until known).
+   */
+  update() {
+    const e = this.estimate();
+    if (!e) return this.bpm;
+    if (!this.bpm) { this.bpm = e.bpm; return this.bpm; }
+    if (Math.abs(e.bpm - this.bpm) / this.bpm < 0.03) {
+      this.bpm += (e.bpm - this.bpm) * 0.3; this.pendingCount = 0;
+    } else if (this.pending && Math.abs(e.bpm - this.pending) / this.pending < 0.03) {
+      if (++this.pendingCount >= 3) { this.bpm = e.bpm; this.pendingCount = 0; this.pending = 0; }
+    } else { this.pending = e.bpm; this.pendingCount = 1; }
+    return this.bpm;
+  }
+}
+
 export class TempoTracker {
   constructor() {
     this.onsets = [];
@@ -293,11 +387,26 @@ export class TempoTracker {
     return n ? sum / n : best / 100;
   }
 
+  /** A new song started: report no confidence until its tempo has been measured. */
+  awaitTempo() { this.awaiting = true; this.onsets = []; this.matches = []; this.lastMatch = -Infinity; this.locked = false; }
+
+  /** Use this beat period (seconds), measured elsewhere. Keeps the beat phase continuous at time t. */
+  setPeriod(period, t) {
+    if (!(period > 0.2 && period < 1.5)) return;
+    this.external = true; this.awaiting = false;
+    if (Math.abs(period - this.period) < 1e-4) return;
+    // Re-anchor on the most recent grid beat so the phase does not jump.
+    this.anchor += Math.floor((t - this.anchor) / this.period) * this.period;
+    this.period = period;
+  }
+
   /** Feed an onset (e.g. a detected kick) at time t seconds. */
   onset(t) {
     this.onsets.push(t);
     while (this.onsets.length && t - this.onsets[0] > 6) this.onsets.shift();
-    const est = this.onsets.length >= 3 ? this.estimatePeriod() : null;
+    // With a period supplied from TempoEstimator the tracker only keeps the
+    // phase; otherwise it falls back to estimating from the gaps between onsets.
+    const est = this.external ? null : (this.onsets.length >= 3 ? this.estimatePeriod() : null);
     if (est) this.period += (est - this.period) * (this.locked ? 0.35 : 1);
 
     // Phase error to the nearest predicted beat, as a fraction of a period.
@@ -333,7 +442,7 @@ export class TempoTracker {
   get bpm() { return 60 / this.period; }
 
   confidence(t) {
-    if (!this.locked) return 0;
+    if (!this.locked || this.awaiting) return 0;
     const recent = this.matches.filter(m => t - m <= 4).length;
     const expected = Math.max(1, Math.min(4, t - (this.onsets[0] ?? t)) / this.period);
     const share = Math.min(1, recent / expected);

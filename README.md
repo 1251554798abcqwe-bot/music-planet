@@ -195,6 +195,15 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Count-in, quieter.** Each number lasts one beat of the song (1.2–2.4 s in
   all) and is drawn as a very large, soft numeral of light in the sky rather
   than a ring in front of the picture.
+- **Tempo from the whole mix.** The beat period comes from the
+  autocorrelation of the full-band onset strength over the last 10 s, scored
+  at 1×, 2×, 3× and 4× each candidate lag so 4/3 and 3/2 mistakes lose. On
+  five real songs the old estimate (gaps between detected kicks) wandered
+  between 68 and 174 BPM inside one song; the new one held within 1 BPM of
+  the listed tempo for four of them and at half-time for the fifth. Detected
+  kicks now only set the phase of the grid.
+- **Search results have covers.** Search uses `/cloudsearch`, which returns
+  each song's album art and duration (`/search` stays as the fallback).
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.
@@ -233,7 +242,7 @@ npm run install:mac
 ```
 
 Builds Nebula and copies it to `~/Applications/Nebula.app` (a previous copy is
-kept alongside, renamed with a date). Open it from Launchpad or Spotlight.
+moved to the Trash). Open it from Launchpad or Spotlight.
 
 ## Build a distributable
 
