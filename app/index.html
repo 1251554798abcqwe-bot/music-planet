@@ -1829,6 +1829,9 @@
   #login-btn.nudge { animation: loginNudge 1.2s ease 2; }
   @keyframes loginNudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } 40% { box-shadow: 0 0 0 5px rgba(255,255,255,0.22); border-color: rgba(255,255,255,0.5); color: var(--ink-1); } }
   @media (prefers-reduced-motion: reduce) { #login-btn.nudge { animation: none; border-color: rgba(255,255,255,0.5); } }
+
+  .retry-btn { margin-left: 8px; border: 1px solid var(--hair); border-radius: 999px; padding: 4px 12px; font: inherit; color: var(--ink-1); background: rgba(255,255,255,0.08); cursor: pointer; }
+  .retry-btn:hover { background: rgba(255,255,255,0.14); }
 </style>
 </head>
 <body>
@@ -4821,7 +4824,15 @@ function cleanCookieString(raw) {
   }, []).join('; ');
 }
 
-async function api(path) {
+// What went wrong, in words a listener can act on (never the raw "signal timed out").
+function friendlyNetError(e) {
+  const m = String(e?.message || e || '');
+  if (e?.name === 'TimeoutError' || /timed out|timeout|aborted/i.test(m)) return '网络太慢，等了很久还没加载出来';
+  if (/Failed to fetch|NetworkError|ECONN|ENOTFOUND/i.test(m)) return '连不上网络';
+  if (/^HTTP 5/.test(m)) return '网易云音乐那边暂时出错了';
+  return '没能加载出来';
+}
+async function api(path, { timeout = 8000 } = {}) {
   const sep = path.includes('?') ? '&' : '?';
   const cookieParam = sessionCookie
     ? `${sep}cookie=${encodeURIComponent(sessionCookie)}`
@@ -4830,7 +4841,7 @@ async function api(path) {
     // Login state is forwarded explicitly in cookieParam. Avoid ambient cookies so
     // the local API can keep a strict, predictable cross-origin boundary.
     credentials: 'omit',
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
@@ -6485,7 +6496,7 @@ async function performSearch(q) {
         音乐服务正在启动，请稍候重试…
       </div>`;
     } else {
-      wrap.innerHTML = `<div id="status-msg">搜索失败: ${escHtml(err.message)}</div>`;
+      wrap.innerHTML = `<div id="status-msg">搜索失败：${escHtml(friendlyNetError(err))}，请再搜一次。</div>`;
     }
   }
 }
@@ -6728,11 +6739,12 @@ async function loadPlaylistTracks(playlistId, playlistName) {
   back.style.display = 'flex';
   wrap.appendChild(back);
   const loading = document.createElement('div');
-  loading.style.cssText = 'padding:20px 14px;font-size:12px;color:rgba(255,255,255,0.3)';
-  loading.textContent = '加载中...';
+  loading.style.cssText = 'padding:20px 14px;font-size:12.5px;color:rgba(255,255,255,0.55)';
+  loading.textContent = '加载中…';
   wrap.appendChild(loading);
   try {
-    const data = await api(`/playlist/track/all?id=${playlistId}&limit=1000&timestamp=${Date.now()}`);
+    // A long playlist is one big response: give it far longer than a normal call (slow Wi-Fi, phone hotspot).
+    const data = await api(`/playlist/track/all?id=${playlistId}&limit=1000&timestamp=${Date.now()}`, { timeout: 30000 });
     const songs = data.songs || [];
     wrap.removeChild(loading);
     // Render song items in mylist-wrap
@@ -6764,7 +6776,12 @@ async function loadPlaylistTracks(playlistId, playlistName) {
       wrap.appendChild(div);
     });
   } catch (e) {
-    loading.textContent = '加载失败: ' + e.message;
+    if (activePlaylistId !== playlistId) return;      // the listener has already moved on
+    loading.textContent = friendlyNetError(e) + '。';
+    const retry = document.createElement('button');
+    retry.type = 'button'; retry.className = 'retry-btn'; retry.textContent = '再试一次';
+    retry.addEventListener('click', () => loadPlaylistTracks(playlistId, playlistName));
+    loading.appendChild(retry);
   }
 }
 
