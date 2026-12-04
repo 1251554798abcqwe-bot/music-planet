@@ -8,13 +8,21 @@
 > Feedback and review are welcome via GitHub issues.
 
 A personal-use Electron desktop app that wraps NetEase Cloud Music (网易云音乐)
-in a custom Three.js/WebGL player interface and packages as a macOS application.
+in a custom Three.js/WebGL player interface, packaged for macOS and Windows.
 
-## Download (macOS)
+## Download
 
 Get the latest build from the
-[Releases page](https://github.com/alexwang-engineering/music-planet/releases/latest):
-`…-mac-apple-silicon.zip` for M-series Macs, `…-mac-intel.zip` for Intel Macs.
+[Releases page](https://github.com/alexwang-engineering/music-planet/releases/latest).
+
+**Windows (64-bit):** run `…-windows-setup.exe`, or unzip
+`…-windows-portable.zip` and start `Nebula.exe`. The files are not code-signed,
+so Windows SmartScreen may show "Windows protected your PC": choose
+**More info → Run anyway**. The Windows build is produced and start-tested by
+CI; it has not been used day to day the way the macOS build has.
+
+**macOS:** `…-mac-apple-silicon.zip` for M-series Macs, `…-mac-intel.zip` for
+Intel Macs.
 
 1. Unzip and move **Nebula** to Applications.
 2. Open it once. macOS says it cannot verify the developer, because the build is
