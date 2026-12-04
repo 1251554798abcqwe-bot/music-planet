@@ -1567,7 +1567,7 @@
     --text-primary: var(--ink-1); --text-secondary: var(--ink-2); --text-muted: var(--ink-3);
   }
   body {
-    font-family: -apple-system, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+    font-family: -apple-system, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Helvetica Neue", system-ui, sans-serif;
     -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
     font-feature-settings: "kern", "calt";
   }
@@ -1801,10 +1801,14 @@
             mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 44px), transparent 100%);
     padding-bottom: 36px;
   }
+
+  /* Windows and Linux have a normal title bar, so the sheet needs no room for window buttons */
+  body.framed #search-wrap { padding-top: 12px; }
 </style>
 </head>
 <body>
 
+<script>if (!/Mac/.test(navigator.platform || navigator.userAgent)) document.body.classList.add('framed');</script>
 <!-- hiddenInset title bar: this strip is the window's drag handle -->
 <div id="titlebar-drag"></div>
 

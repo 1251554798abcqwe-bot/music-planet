@@ -1,0 +1,66 @@
+name: Windows build
+
+# Builds the Windows installer and portable zip, starts the packaged app once
+# as a smoke test, and (when run by hand with a tag) attaches both files to
+# that GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the files to (leave empty to build only)
+        required: false
+        default: ''
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+      - main.js
+      - .github/workflows/windows.yml
+
+permissions:
+  contents: write   # only used by the final "attach to release" step
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm config set script-shell "$(cygpath -w "$(command -v bash)")"
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - name: Stage the API runtime
+        run: npm run predist
+      - name: Package
+        run: npx electron-builder --win --publish never
+      - name: List outputs
+        run: ls -la dist dist/win-unpacked | head -40
+      - name: Smoke test (packaged app starts, API answers, window loads)
+        run: |
+          ./dist/win-unpacked/Nebula.exe --remote-debugging-port=9333 &
+          ok_api=0; ok_page=0
+          for i in $(seq 1 40); do
+            sleep 2
+            curl -s -o /dev/null -m 3 http://127.0.0.1:3000/ && ok_api=1
+            curl -s -m 3 http://127.0.0.1:9333/json | grep -q "index.html" && ok_page=1
+            [ "$ok_api" = 1 ] && [ "$ok_page" = 1 ] && break
+          done
+          echo "api=$ok_api page=$ok_page"
+          curl -s -m 3 http://127.0.0.1:9333/json | grep -E '"(title|url)"' || true
+          taskkill //F //IM Nebula.exe //T || true
+          [ "$ok_api" = 1 ] && [ "$ok_page" = 1 ]
+      - name: Attach to release
+        if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" dist/Nebula-*-windows-setup.exe dist/Nebula-*-windows-portable.zip --clobber

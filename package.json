@@ -11,7 +11,8 @@
     "check": "node --check main.js && node --check lib/main-helpers.js && node --check app/audio-analysis.js && node --check app/lyrics.js && node --check app/palette.js && node --check app/anime-stage.js && node --check app/speed.js && node --check app/song-loader.js && node --check app/crossfade.js && node --check app/visual-modes.js && node --check app/colour-mixer.js && node --check app/fluid-drag.js",
     "predist": "rm -rf api-staging && mkdir -p api-staging && cd api-staging && npm init -y > /dev/null 2>&1 && npm pkg set overrides.music-metadata=13.0.5 && npm i --omit=dev --no-audit --no-fund NeteaseCloudMusicApi@4.32.0",
     "dist": "electron-builder --mac --dir",
-    "install:mac": "zsh scripts/install-mac.sh"
+    "install:mac": "zsh scripts/install-mac.sh",
+    "dist:win": "electron-builder --win"
   },
   "build": {
     "appId": "com.wjl.music-planet",
@@ -43,7 +44,31 @@
           "!**/.cache/**"
         ]
       }
-    ]
+    ],
+    "win": {
+      "icon": "build/icon_1024.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Nebula-${version}-windows-portable.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Nebula-${version}-windows-setup.${ext}"
+    }
   },
   "devDependencies": {
     "electron": "^45.6.1",
