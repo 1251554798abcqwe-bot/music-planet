@@ -1759,6 +1759,22 @@
   #bar-art-wrap { width: 52px !important; height: 52px !important; border-radius: 10px !important; }
   #bar-title { font-size: 14px; }
   @media (max-width: 1100px) and (min-width: 761px) { :root { --left-w: 272px; --right-w: 288px; } .lyric-line { font-size: 17px; } }
+
+  /* Both sides alike (user: "把两边都弄的差不多"): the lyrics get the same glass sheet as the
+     library — same width, same top and bottom, same inset — so the scene sits exactly between them. */
+  :root { --right-w: var(--left-w); }
+  #right-panel {
+    right: 16px; top: 16px; bottom: calc(var(--bar-h) + 32px);
+    background: var(--glass);
+    backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--hair); border-radius: var(--radius);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.07);
+    overflow: hidden;
+  }
+  #right-panel::before { display: none; }
+  #lyrics-wrap { padding: 0 16px; }
+  .lyric-line { font-size: 17px; padding-right: 0; }
+  @media (max-width: 1100px) and (min-width: 761px) { :root { --right-w: var(--left-w); } .lyric-line { font-size: 16px; } }
 </style>
 </head>
 <body>
