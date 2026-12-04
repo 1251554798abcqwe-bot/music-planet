@@ -102,3 +102,19 @@ test('count-in can be shorter: three numbers share whatever lead time is given',
   assert.equal(countdownAt(lines, 11.1, 1.5).n, 2);
   assert.equal(countdownAt(lines, 11.6, 1.5).n, 1);
 });
+
+test('respaceWords restores spaces the word-timed lyrics dropped, and leaves mismatches alone', async () => {
+  const { respaceWords, buildLyrics } = await import('../app/lyrics.js');
+  const w = t => ({ time: 0, end: 1, text: t });
+  const words = [w('You '), w("don't "), w('even '), w('have'), w('to '), w('do '), w('too '), w('much')];
+  assert.equal(respaceWords(words, "You don't even have to do too much"), true);
+  assert.equal(words.map(x => x.text).join(''), "You don't even have to do too much");
+  const syll = [w('May'), w('be '), w('you')];            // one word split in two: no space inside it
+  assert.equal(respaceWords(syll, 'Maybe you'), false);
+  assert.equal(syll.map(x => x.text).join(''), 'Maybe you');
+  const other = [w('abc'), w('def')];
+  assert.equal(respaceWords(other, 'something else'), false);
+  assert.equal(other[0].text, 'abc');
+  const built = buildLyrics({ yrc: "[1000,2000](1000,500,0)I'm(1500,500,0)going (2000,500,0)through", lrc: "[00:01.00]I'm going through" });
+  assert.equal(built.lines[0].text, "I'm going through");
+});

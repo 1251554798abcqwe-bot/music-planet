@@ -266,7 +266,7 @@ const AURORA_FRAG = `
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
     float beat = uBass * 0.4 + uKick * 0.55 + uMid * 0.15 + uLight * 0.12;
     beat = 0.7 * (1.0 - exp(-beat / 0.7)) * mix(1.0, 0.45, smoothstep(0.3, 0.75, lum));
-    float energy = 0.34 + beat;
+    float energy = 0.42 + beat;   // base raised from 0.34: after the flash limit the curtains read a little dark
     float a = (body + hem) * rays * sides * energy * uGain * uPresence * (0.86 + 0.14 * vFold);
     gl_FragColor = vec4(col * a, a);
   }
