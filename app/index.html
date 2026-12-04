@@ -1804,6 +1804,22 @@
 
   /* Windows and Linux have a normal title bar, so the sheet needs no room for window buttons */
   body.framed #search-wrap { padding-top: 12px; }
+
+  /* "New version" notice: one quiet pill above the dock */
+  #update-pill {
+    position: fixed; left: 50%; bottom: calc(var(--bar-h) + 30px); transform: translate(-50%, 8px);
+    z-index: 60; display: none; align-items: center; gap: 10px; padding: 7px 8px 7px 14px;
+    border-radius: 999px; font-size: 12.5px; color: var(--ink-1);
+    background: rgba(20,16,32,0.86); border: 1px solid var(--hair);
+    backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.4); opacity: 0; transition: opacity 0.3s, transform 0.3s;
+  }
+  #update-pill.show { display: flex; opacity: 1; transform: translate(-50%, 0); }
+  #update-pill button { border: 0; border-radius: 999px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  #update-get { background: #fff; color: #0c0916; font-weight: 600; }
+  #update-later { background: transparent; color: var(--ink-2); }
+  #update-later:hover { color: var(--ink-1); }
+  body.immersive #update-pill { display: none; }
 </style>
 </head>
 <body>
@@ -2058,6 +2074,21 @@
 </div>
 
 <div id="toast"></div>
+<div id="update-pill" role="status" aria-live="polite">
+  <span id="update-text"></span>
+  <button id="update-get" type="button">下载</button>
+  <button id="update-later" type="button" aria-label="稍后再说">稍后</button>
+</div>
+<script>
+  // Called by the main process when GitHub has a newer release than this build.
+  window.__nebulaUpdate = ({ version, url }) => {
+    const pill = document.getElementById('update-pill');
+    document.getElementById('update-text').textContent = `有新版本 ${version}`;
+    document.getElementById('update-get').onclick = () => { window.open(url, '_blank'); pill.classList.remove('show'); };
+    document.getElementById('update-later').onclick = () => pill.classList.remove('show');
+    pill.classList.add('show');
+  };
+</script>
 
 <!-- Right-click menu for song rows -->
 <div id="ctx-menu" class="hidden">
@@ -2200,7 +2231,24 @@ window.addEventListener('resize', () => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY_LEVELS[qualityLevel].maxPixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
   sizeBloom();
+  measureStageFit();
 });
+
+// The centre-piece always fits between the library and the lyrics: when the gap between
+// them is narrower than the orb with its ring, the camera steps back just enough.
+let _fitTarget = 1, _fit = 1;
+function measureStageFit() {
+  const l = document.getElementById('left-panel')?.getBoundingClientRect();
+  const r = document.getElementById('right-panel')?.getBoundingClientRect();
+  const W = window.innerWidth, H = window.innerHeight;
+  // Side columns only count when they sit beside the scene (not on the stacked small layout).
+  const beside = l && r && l.height > H * 0.5 && r.left > l.right;
+  const free = beside ? r.left - l.right : W;
+  const need = H * 0.80;                     // orb + spectrum ring, measured: 0.78 of the height
+  _fitTarget = Math.min(1.9, Math.max(1, need / Math.max(120, free)));
+}
+window.addEventListener('load', measureStageFit);
+setTimeout(measureStageFit, 600);
 
 // Measures real frame time once a second. Below ~45 fps for 3 s steps quality
 // down one level; above ~57 fps for 12 s steps back up. Keeps motion smooth on
@@ -3649,7 +3697,7 @@ function updateAudio(dt) {
   // Tempo: the whole mix's rhythm goes into the estimator while music plays;
   // twice a second its steady value becomes the beat grid's period.
   if (!audio.paused) {
-    tempoEst.push(dt, audioFeatures.rawFlux);
+    tempoEst.push(dt, audioFeatures.rawFlux, audioFeatures.rawKick);
     if ((_tempoTick += dt) >= 0.5) { _tempoTick = 0; const bpm = tempoEst.update(); if (bpm) tempo.setPeriod(60 / bpm, time); }
   }
   const f = featureDelay.read(now - playbackDelay(audioCtx, VIZ.syncMs, LOOKAHEAD, REACTION_LEAD));
@@ -4614,7 +4662,9 @@ function animate() {
   countIn.blend += (countIn.target - countIn.blend) * (1 - Math.exp(-delta / (countIn.target > countIn.blend ? 0.4 : 0.45)));
   countIn.flash *= Math.exp(-delta / 0.5);
   // The count-in moves the camera in a little further and darkens the edges.
-  camera.position.z = 4.2 - 0.3 * _immBlend - 0.35 * countIn.blend;
+  _fit += (_fitTarget - _fit) * (1 - Math.exp(-delta / 0.35));
+  const _fitNow = 1 + (_fit - 1) * (1 - _immBlend);   // immersive hides the side columns
+  camera.position.z = (4.2 - 0.3 * _immBlend - 0.35 * countIn.blend) * _fitNow;
   const _fo = Math.round(countIn.blend * 100) / 100;
   if (_fo !== countIn.focusOp) { countIn.focusOp = _fo; document.getElementById('im-focus').style.opacity = _fo; }
   if (countIn.on) document.getElementById('im-countdown').style.setProperty('--kick', kickSwell.value.toFixed(3));

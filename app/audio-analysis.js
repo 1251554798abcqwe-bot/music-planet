@@ -256,7 +256,8 @@ export class KickSwell {
  * Measured on five real songs (Dec 2026): the previous estimate, built from
  * gaps between detected kicks, wandered between 68 and 174 BPM within a song;
  * this one held 135.0 / 103 / 96.1 / 95.5 for songs listed at 135 / 103 / 96 /
- * 95, and 85.8 (half-time) for one listed at 171.
+ * 95. A song listed at 171 first read 85.8 (half-time); the kick-based
+ * half/double check in update() now brings it to 171.6.
  *
  * Note on resampling: frames arrive at ~60 Hz, the buffer runs at 100 Hz. Each
  * slot takes the latest value (sample-and-hold). Writing a value once and
@@ -267,6 +268,7 @@ export class TempoEstimator {
     this.rate = rate; this.minBpm = minBpm; this.maxBpm = maxBpm;
     this.n = Math.round(rate * windowSec);
     this.buf = new Float32Array(this.n);
+    this.kbuf = new Float32Array(this.n);   // kick-band onset strength, for the half/double check
     this.x = new Float32Array(this.n);
     this.maxLag = Math.ceil(rate * 60 / minBpm * 4) + 2;
     this.acf = new Float32Array(this.maxLag + 2);
@@ -274,17 +276,19 @@ export class TempoEstimator {
   }
 
   reset() {
-    this.buf.fill(0); this.w = 0; this.filled = 0; this.acc = 0;
-    this.bpm = 0; this.pending = 0; this.pendingCount = 0;
+    this.buf.fill(0); this.kbuf.fill(0); this.w = 0; this.filled = 0; this.acc = 0;
+    this.bpm = 0; this.base = 0; this.pending = 0; this.pendingCount = 0;
+    this.double = false; this.doubleVotes = 0;
   }
 
-  /** One frame: dt seconds since the last, v = onset strength now. */
-  push(dt, v) {
+  /** One frame: dt seconds since the last, v = onset strength now, kick = kick-band onset strength (optional). */
+  push(dt, v, kick = 0) {
     this.acc += Math.min(dt, 0.25);
     const step = 1 / this.rate;
     while (this.acc >= step) {
       this.acc -= step;
       this.buf[this.w] = v;
+      this.kbuf[this.w] = kick;
       this.w = (this.w + 1) % this.n;
       if (this.filled < this.n) this.filled++;
     }
@@ -316,7 +320,32 @@ export class TempoEstimator {
       const score = comb * Math.exp(-0.5 * (Math.log2(bpm / 118) / 0.9) ** 2);
       if (!best || score > best.score) best = { bpm, score };
     }
-    return best && best.score > 0.15 ? best : null;
+    if (!best || best.score <= 0.15) return null;
+    // Half or double? The prior favours ~118 BPM, so a 171 BPM song scores best at 85.5.
+    // What tells them apart is the kick drum: if it repeats just as strongly at half the
+    // chosen beat as at the whole beat, the kicks fall on every half-beat, and the real
+    // tempo is double. Hi-hats on the half-beat do not trigger this; only kicks count.
+    const L = rate * 60 / best.bpm;
+    if (best.bpm * 2 <= this.maxBpm) {
+      const ratio = this._kickRepeat(L / 2, filled) / Math.max(1e-6, this._kickRepeat(L, filled));
+      best.kickRatio = ratio;   // update() decides; one window is not enough evidence
+    }
+    return best;
+  }
+
+  /** Normalised autocorrelation of the kick-band signal at a (fractional) lag. */
+  _kickRepeat(lag, filled) {
+    const { n, kbuf } = this;
+    let mean = 0;
+    for (let i = 0; i < filled; i++) mean += kbuf[(this.w - filled + i + n) % n];
+    mean /= filled;
+    const v = (i) => kbuf[(this.w - filled + i + n) % n] - mean;
+    let a0 = 0; for (let i = 0; i < filled; i++) a0 += v(i) ** 2;
+    if (a0 < 1e-9) return 0;
+    const one = (Lg) => { let sum = 0; for (let i = Lg; i < filled; i++) sum += v(i) * v(i - Lg); return sum / a0 * (filled / (filled - Lg)); };
+    const i0 = Math.floor(lag), f = lag - i0;
+    // take the best of the neighbouring lags: a kick is a few samples wide
+    return Math.max(one(i0) * (1 - f) + one(i0 + 1) * f, one(Math.max(1, i0 - 1)), one(i0 + 2));
   }
 
   /**
@@ -327,12 +356,25 @@ export class TempoEstimator {
   update() {
     const e = this.estimate();
     if (!e) return this.bpm;
-    if (!this.bpm) { this.bpm = e.bpm; return this.bpm; }
-    if (Math.abs(e.bpm - this.bpm) / this.bpm < 0.03) {
-      this.bpm += (e.bpm - this.bpm) * 0.3; this.pendingCount = 0;
+    // Half/double: four estimates in a row (2 s) with kicks on every half-beat settle it
+    // for the rest of the song. Sections with a sparser kick do not undo it: a song does
+    // not halve its tempo when the drums thin out.
+    if (!this.double && e.kickRatio !== undefined) {
+      this.doubleVotes = e.kickRatio > 0.8 ? this.doubleVotes + 1 : 0;
+      if (this.doubleVotes >= 4) this.double = true;
+    }
+    if (!this.base) {
+      // First value: wait for two estimates that agree, so one odd early window
+      // (a song's first seconds) is never shown as the tempo.
+      if (this.pending && Math.abs(e.bpm - this.pending) / this.pending < 0.03) this.base = e.bpm;
+      else this.pending = e.bpm;
+    } else if (Math.abs(e.bpm - this.base) / this.base < 0.03) {
+      this.base += (e.bpm - this.base) * 0.3; this.pendingCount = 0;
     } else if (this.pending && Math.abs(e.bpm - this.pending) / this.pending < 0.03) {
-      if (++this.pendingCount >= 3) { this.bpm = e.bpm; this.pendingCount = 0; this.pending = 0; }
+      if (++this.pendingCount >= 3) { this.base = e.bpm; this.pendingCount = 0; this.pending = 0; }
     } else { this.pending = e.bpm; this.pendingCount = 1; }
+    const k = this.double && this.base * 2 <= this.maxBpm ? 2 : 1;
+    this.bpm = this.base * k;
     return this.bpm;
   }
 }

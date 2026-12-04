@@ -55,6 +55,7 @@ warning. To update later: `git pull && npm run install:mac`.
 - Beat-driven light is rate-limited to three flashes per second (WCAG 2.3.1); movement is not limited.
 - A quiet interface around the scene: one type scale, three zones with one job each (library sheet, lyrics on the scene, transport dock; the cover and title appear once, in the dock), equal-sized icon buttons and a single solid play button.
 - Session-cookie redaction before request or response data reaches logs.
+- Packaged builds ask the GitHub API once per start whether a newer release exists and show a notice linking to the download page; nothing is downloaded or installed automatically.
 - Electron web security remains enabled, and the companion API binds only to
   `127.0.0.1` instead of the local network.
 - `electron-builder` packaging for Apple silicon and Intel macOS targets.
