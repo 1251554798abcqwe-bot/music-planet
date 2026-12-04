@@ -1728,6 +1728,37 @@
     #volume-slider { width: 64px; }
     .controls { gap: 10px; }
   }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     LAYOUT v2 — three zones, each with one job, nothing shown twice.
+       left   library sheet  : find and pick music
+       centre the scene      : the hero, nothing on top of it
+       right  lyrics         : words only, on the scene, no box
+       bottom transport dock : what is playing + every control
+     The cover, title and artist used to appear both in the right column
+     and in the dock; they now live in the dock only (NN/g heuristic 8:
+     every extra unit of information competes with the relevant ones).
+     Spacing follows an 8px grid; the sheet keeps a clear header zone for
+     the macOS window buttons (hiddenInset title bar).
+     ═══════════════════════════════════════════════════════════════════ */
+  :root { --left-w: 296px; --right-w: 336px; --bar-h: 76px; }
+  #left-panel { left: 16px; top: 16px; bottom: calc(var(--bar-h) + 32px); }
+  #search-wrap { padding: 40px 16px 8px; }          /* window buttons sit in the 40px above the search */
+  #panel-tabs { margin: 4px 16px 8px; }
+  #playlist-wrap, #mylist-wrap { padding: 0 8px 8px; }
+  .song-item { padding: 0 8px; }
+  .section-label, .history-header { padding: 8px 16px 8px; }
+
+  #right-panel { right: 32px; top: 40px; bottom: calc(var(--bar-h) + 40px); }
+  #right-panel::before { inset: -40px -32px -40px -72px; }
+  #right-orbit-card { display: none; }
+  #lyrics-wrap { margin-top: 0; }
+  .lyric-line { font-size: 19px; line-height: 1.4; padding-top: 10px; padding-bottom: 10px; }
+
+  #bottom-bar { left: 16px; right: 16px; bottom: 16px; padding: 0 16px 0 12px; }
+  #bar-art-wrap { width: 52px !important; height: 52px !important; border-radius: 10px !important; }
+  #bar-title { font-size: 14px; }
+  @media (max-width: 1100px) and (min-width: 761px) { :root { --left-w: 272px; --right-w: 288px; } .lyric-line { font-size: 17px; } }
 </style>
 </head>
 <body>

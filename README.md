@@ -15,7 +15,7 @@ in a custom Three.js/WebGL player interface and packages as a macOS application.
 - Electron main/renderer separation with a local API lifecycle managed by the
   desktop host.
 - A custom 3D visualiser with user-tunable rhythm and motion controls.
-- A quiet interface around the scene: one type scale, two glass surfaces (library and transport dock), a boxless now-playing column, equal-sized icon buttons and a single solid play button.
+- A quiet interface around the scene: one type scale, three zones with one job each (library sheet, lyrics on the scene, transport dock; the cover and title appear once, in the dock), equal-sized icon buttons and a single solid play button.
 - Session-cookie redaction before request or response data reaches logs.
 - Electron web security remains enabled, and the companion API binds only to
   `127.0.0.1` instead of the local network.
