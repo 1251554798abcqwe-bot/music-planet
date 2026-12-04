@@ -1832,6 +1832,54 @@
 
   .retry-btn { margin-left: 8px; border: 1px solid var(--hair); border-radius: 999px; padding: 4px 12px; font: inherit; color: var(--ink-1); background: rgba(255,255,255,0.08); cursor: pointer; }
   .retry-btn:hover { background: rgba(255,255,255,0.14); }
+
+  /* ── 我的歌单: playlist browser ─────────────────────────────────── */
+  .pl-note { padding: 18px 16px; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); }
+  .my-playlist-item { display: flex; align-items: center; gap: 12px; padding: 8px; margin: 1px 0; border-radius: 12px; cursor: pointer; transition: background 0.16s; }
+  .my-playlist-item:hover { background: rgba(255,255,255,0.07); }
+  .my-playlist-item:focus-visible { outline: 2px solid rgba(255,255,255,0.35); outline-offset: -2px; }
+  .my-playlist-item .pl-icon { width: 46px; height: 46px; border-radius: 10px; background: rgba(255,255,255,0.07); color: var(--ink-3); box-shadow: 0 3px 10px rgba(0,0,0,0.35); }
+  .my-playlist-item .pl-name { font-size: 13.5px; font-weight: 500; color: var(--ink-1); }
+  .my-playlist-item .pl-count { font-size: 12px; color: var(--ink-2); margin-top: 3px; }
+  .my-playlist-item.resume { background: rgba(255,255,255,0.075); margin-bottom: 6px; }
+  .my-playlist-item.resume .pl-count { color: var(--accent2, #b070ff); }
+
+  /* An open playlist: the header stays put and only the songs scroll (no box, nothing behind the header). */
+  #mylist-wrap.pl-open { overflow: hidden; -webkit-mask-image: none; mask-image: none; padding-bottom: 0; }
+  #pl-head { padding: 2px 8px 10px; }
+  #pl-rows { height: calc(100% - var(--pl-head-h, 170px)); overflow-y: auto; overflow-x: hidden; padding-bottom: 40px;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 44px), transparent 100%);
+            mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 44px), transparent 100%); }
+  #pl-rows::-webkit-scrollbar { width: 8px; }
+  #pl-rows::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+  .pl-top { display: flex; align-items: center; gap: 10px; }
+  .pl-round { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,0.08); color: var(--ink-1); display: grid; place-items: center; cursor: pointer; }
+  .pl-round:hover { background: rgba(255,255,255,0.16); }
+  .pl-cover { flex: none; width: 52px; height: 52px; border-radius: 11px; overflow: hidden; background: rgba(255,255,255,0.07); color: var(--ink-3); display: grid; place-items: center; box-shadow: 0 6px 16px rgba(0,0,0,0.4); }
+  .pl-cover img { width: 100%; height: 100%; object-fit: cover; }
+  .pl-titles { min-width: 0; }
+  .pl-title { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pl-sub { font-size: 12px; color: var(--ink-2); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .pl-actions { display: flex; gap: 6px; margin-top: 12px; }
+  .pl-actions button { height: 30px; border-radius: 999px; padding: 0 12px; font: inherit; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .pl-primary { border: 0; background: #fff; color: #0c0916; font-weight: 600; }
+  .pl-primary:hover { transform: scale(1.03); }
+  .pl-ghost { border: 1px solid var(--hair); background: rgba(255,255,255,0.06); color: var(--ink-1); }
+  .pl-ghost:hover { background: rgba(255,255,255,0.12); }
+  .pl-sort { margin-left: auto; color: var(--ink-2); padding: 0 10px !important; }
+  .pl-filter { display: flex; align-items: center; gap: 8px; height: 32px; margin-top: 10px; padding: 0 10px; border-radius: 9px; background: rgba(255,255,255,0.07); color: var(--ink-3); border: 1px solid transparent; }
+  .pl-filter:focus-within { border-color: rgba(255,255,255,0.18); background: rgba(255,255,255,0.1); }
+  .pl-filter input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink-1); font: inherit; font-size: 12.5px; }
+  .pl-filter input::placeholder { color: var(--ink-3); }
+  .pl-status { margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+  .pl-status.hidden, #pl-locate.hidden { display: none; }
+  #pl-locate { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 6; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--hair); background: rgba(22,18,36,0.9); color: var(--ink-1); font: inherit; font-size: 12px; cursor: pointer; box-shadow: 0 8px 22px rgba(0,0,0,0.45); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  #pl-locate:hover { background: rgba(40,34,60,0.95); }
+  .song-item.skeleton { pointer-events: none; }
+  .sk-line { height: 10px; width: 62%; border-radius: 5px; background: rgba(255,255,255,0.09); margin: 5px 0; }
+  .sk-line.short { width: 36%; background: rgba(255,255,255,0.06); }
+  .song-item.skeleton .song-thumb-placeholder { background: rgba(255,255,255,0.08); box-shadow: none; }
+  @media (prefers-reduced-motion: no-preference) { .song-item.skeleton { animation: skPulse 1.4s ease-in-out infinite; } @keyframes skPulse { 50% { opacity: 0.55; } } }
 </style>
 </head>
 <body>
@@ -2168,6 +2216,7 @@ import { FluidSpin } from './fluid-drag.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES, decodeAnimation, syncedFrame } from './anime-stage.js';
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
+import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
 // ===================================================================
@@ -5331,6 +5380,7 @@ function updatePlaylistActive(idx) {
   document.querySelectorAll('.song-item').forEach((el) => {
     el.classList.toggle('active', curId != null && String(el.dataset.songId) === String(curId));
   });
+  if (typeof updatePlaylistLocate === 'function' && document.getElementById('pl-locate')) updatePlaylistLocate();
 }
 
 // ===================================================================
@@ -6696,92 +6746,247 @@ async function loadUserPlaylists(uid) {
   try {
     const data = await api(`/user/playlist?uid=${uid}&limit=50&timestamp=${Date.now()}`);
     userPlaylists = data.playlist || [];
-    renderPlaylistList();
+    if (plView.id == null) renderPlaylistList();
   } catch (e) {
     userPlaylists = [];
   }
 }
 
+// ── 我的歌单: the playlist browser ────────────────────────────────────
+// Opening a playlist is instant after the first time (its songs are remembered and only
+// re-fetched when the playlist has changed), it can be searched and re-ordered in place,
+// and it knows where the song that is playing sits.
+const playlistStore = new PlaylistStore(localStorage);
+const plView = { id: null, name: '', all: [], shown: [], query: '', sort: 'default', token: 0 };
+const PL_ICON = {
+  back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  play: '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
+  shuffle: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h4v4M4 20l16-16M20 16v4h-4M14 14l6 6M4 4l5 5"/></svg>',
+  search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+  locate: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
+  note: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg>',
+};
+function lastPlaylist() { try { return JSON.parse(localStorage.getItem('mp_pl_last') || 'null'); } catch { return null; } }
+
 function renderPlaylistList() {
   const wrap = document.getElementById('mylist-wrap');
   const back = document.getElementById('back-to-playlists');
+  plView.id = null; plView.token++;
+  activePlaylistId = null;
+  wrap.classList.remove('pl-open');
+  document.getElementById('pl-locate')?.remove();
   back.style.display = 'none';
   wrap.innerHTML = '';
   wrap.appendChild(back);
   if (!userPlaylists.length) {
     const empty = document.createElement('div');
-    empty.style.cssText = 'padding:20px 14px;font-size:12px;color:rgba(255,255,255,0.3)';
-    empty.textContent = '暂无歌单';
+    empty.className = 'pl-note';
+    empty.textContent = '这里会显示你在网易云音乐里的歌单。';
     wrap.appendChild(empty);
     return;
   }
-  userPlaylists.forEach(pl => {
+  // The playlist opened last time comes first, as "继续听".
+  const last = lastPlaylist();
+  const lastPl = last && userPlaylists.find(p => String(p.id) === String(last.id));
+  const row = (pl, resume) => {
     const div = document.createElement('div');
-    div.className = 'my-playlist-item' + (pl.id === activePlaylistId ? ' active' : '');
+    div.className = 'my-playlist-item' + (resume ? ' resume' : '');
+    div.setAttribute('role', 'button'); div.tabIndex = 0;
     const coverUrl = pl.coverImgUrl || '';
+    const cached = playlistStore.isFresh(pl.id, playlistStamp(pl));
     div.innerHTML = `
-      <div class="pl-icon">${coverUrl ? `<img src="${escHtml(coverUrl)}?param=64y64" loading="lazy">` : '♪'}</div>
+      <div class="pl-icon">${coverUrl ? `<img src="${escHtml(coverUrl)}?param=120y120" alt="" loading="lazy">` : PL_ICON.note}</div>
       <div class="pl-info">
         <div class="pl-name">${escHtml(pl.name)}</div>
-        <div class="pl-count">${pl.trackCount ?? 0} 首</div>
+        <div class="pl-count">${resume ? '继续听 · ' : ''}${pl.trackCount ?? 0} 首${cached ? ' · 可立即打开' : ''}</div>
       </div>
     `;
-    div.addEventListener('click', () => loadPlaylistTracks(pl.id, pl.name));
-    wrap.appendChild(div);
-  });
+    const open = () => loadPlaylistTracks(pl.id, pl.name);
+    div.addEventListener('click', open);
+    div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); open(); } });
+    return div;
+  };
+  if (lastPl) wrap.appendChild(row(lastPl, true));
+  const label = document.createElement('div');
+  label.className = 'section-label';
+  label.textContent = `全部歌单 · ${userPlaylists.length}`;
+  wrap.appendChild(label);
+  userPlaylists.forEach(pl => wrap.appendChild(row(pl, false)));
+}
+
+function playlistSongRow(song, i) {
+  const artistStr = song.ar ? song.ar.map(a => a.name).join(' / ') : '未知歌手';
+  const dur = song.dt ? formatTime(song.dt / 1000) : '';
+  const picUrl = song.al?.picUrl || '';
+  const div = document.createElement('div');
+  div.className = 'song-item';
+  div.dataset.idx = i;
+  div.dataset.songId = song.id;
+  const thumbHtml = picUrl
+    ? `<img class="song-thumb" src="${escHtml(picUrl)}?param=80y80" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="song-thumb-placeholder" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`
+    : `<div class="song-thumb-placeholder"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`;
+  div.innerHTML = `
+    ${thumbHtml}
+    <div class="song-info">
+      <div class="song-name">${escHtml(song.name)}</div>
+      <div class="song-artist">${escHtml(artistStr)}</div>
+    </div>
+    <div class="eq-icon"><span></span><span></span><span></span></div>
+    ${dur ? `<div class="song-dur">${dur}</div>` : ''}
+  `;
+  bindSongItem(div, song, () => playFromBrowse(plView.shown, i));
+  return div;
+}
+
+// Draws the rows for the current search and order. The first screenful appears at once;
+// a long playlist's remaining rows are added in the background so opening never stalls.
+function renderPlaylistRows() {
+  const listEl = document.getElementById('pl-rows');
+  if (!listEl) return;
+  const token = ++plView.token;
+  plView.shown = sortSongs(filterSongs(plView.all, plView.query), plView.sort);
+  listEl.innerHTML = '';
+  const meta = document.getElementById('pl-meta');
+  if (meta) meta.textContent = plView.query ? `找到 ${plView.shown.length} 首 / 共 ${plView.all.length} 首` : summarise(plView.all);
+  if (!plView.shown.length) {
+    const none = document.createElement('div');
+    none.className = 'pl-note';
+    none.textContent = plView.all.length ? `歌单里没有和“${plView.query}”匹配的歌。` : '这个歌单还是空的。';
+    listEl.appendChild(none);
+    updatePlaylistLocate();
+    return;
+  }
+  let i = 0;
+  const add = (n) => {
+    if (token !== plView.token) return;
+    const frag = document.createDocumentFragment();
+    for (const end = Math.min(plView.shown.length, i + n); i < end; i++) frag.appendChild(playlistSongRow(plView.shown[i], i));
+    listEl.appendChild(frag);
+    updatePlaylistActive(state.currentIndex);
+    updatePlaylistLocate();
+    if (i < plView.shown.length) setTimeout(() => add(200), 16);
+  };
+  add(60);
+}
+
+// "定位" appears when the song that is playing is in this playlist.
+function updatePlaylistLocate() {
+  const btn = document.getElementById('pl-locate');
+  if (!btn) return;
+  const cur = currentSong();
+  const idx = cur ? plView.shown.findIndex(s => String(s.id) === String(cur.id)) : -1;
+  btn.classList.toggle('hidden', idx < 0);
+  btn.dataset.idx = idx;
+}
+function locatePlayingInPlaylist(smooth = true) {
+  const idx = Number(document.getElementById('pl-locate')?.dataset.idx ?? -1);
+  if (idx < 0) return false;
+  const el = document.querySelector(`#pl-rows .song-item[data-idx="${idx}"]`);
+  if (!el) return false;
+  el.scrollIntoView({ block: 'center', behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  return true;
 }
 
 async function loadPlaylistTracks(playlistId, playlistName) {
   activePlaylistId = playlistId;
   const wrap = document.getElementById('mylist-wrap');
   const back = document.getElementById('back-to-playlists');
+  const pl = userPlaylists.find(p => String(p.id) === String(playlistId));
+  const stamp = playlistStamp(pl);
+  Object.assign(plView, { id: playlistId, name: playlistName, all: [], shown: [], query: '', sort: 'default' });
+  try { localStorage.setItem('mp_pl_last', JSON.stringify({ id: playlistId, name: playlistName })); } catch (_) {}
+  back.style.display = 'none';
   wrap.innerHTML = '';
-  back.style.display = 'flex';
   wrap.appendChild(back);
-  const loading = document.createElement('div');
-  loading.style.cssText = 'padding:20px 14px;font-size:12.5px;color:rgba(255,255,255,0.55)';
-  loading.textContent = '加载中…';
-  wrap.appendChild(loading);
+  const coverUrl = pl?.coverImgUrl || '';
+  const head = document.createElement('div');
+  head.id = 'pl-head';
+  head.innerHTML = `
+    <div class="pl-top">
+      <button type="button" id="pl-back" class="pl-round" aria-label="返回歌单列表" title="返回歌单列表">${PL_ICON.back}</button>
+      <div class="pl-cover">${coverUrl ? `<img src="${escHtml(coverUrl)}?param=160y160" alt="">` : PL_ICON.note}</div>
+      <div class="pl-titles">
+        <div class="pl-title">${escHtml(playlistName)}</div>
+        <div class="pl-sub" id="pl-meta">${pl?.trackCount ?? 0} 首</div>
+      </div>
+    </div>
+    <div class="pl-actions">
+      <button type="button" id="pl-play" class="pl-primary">${PL_ICON.play}<span>播放全部</span></button>
+      <button type="button" id="pl-shuffle" class="pl-ghost">${PL_ICON.shuffle}<span>随机播放</span></button>
+      <button type="button" id="pl-sort" class="pl-ghost pl-sort" aria-label="排序方式" title="换一种排序"><span>默认顺序</span></button>
+    </div>
+    <label class="pl-filter">${PL_ICON.search}<input type="text" id="pl-filter" placeholder="在这个歌单里找歌" aria-label="在这个歌单里找歌" autocomplete="off" spellcheck="false"></label>
+    <div id="pl-status" class="pl-status hidden" role="status"></div>
+  `;
+  wrap.classList.add('pl-open');
+  wrap.scrollTop = 0;
+  wrap.appendChild(head);
+  const rows = document.createElement('div');
+  rows.id = 'pl-rows';
+  wrap.appendChild(rows);
+  // The song list fills whatever height the header leaves (the header grows when a status line shows).
+  const fitRows = () => wrap.style.setProperty('--pl-head-h', head.offsetHeight + 'px');
+  fitRows();
+  if (window.ResizeObserver) { plView.ro?.disconnect(); plView.ro = new ResizeObserver(fitRows); plView.ro.observe(head); }
+  const locate = document.createElement('button');
+  locate.type = 'button'; locate.id = 'pl-locate'; locate.className = 'hidden';
+  locate.innerHTML = `${PL_ICON.locate}<span>正在播放</span>`;
+  locate.setAttribute('aria-label', '滚动到正在播放的歌');
+  document.getElementById('pl-locate')?.remove();
+  document.getElementById('left-panel').appendChild(locate);   // floats over the list, not inside it
+
+  const status = head.querySelector('#pl-status');
+  const say = (text, retry) => {
+    status.textContent = text || '';
+    status.classList.toggle('hidden', !text);
+    if (retry) { const b = document.createElement('button'); b.type = 'button'; b.className = 'retry-btn'; b.textContent = '再试一次'; b.addEventListener('click', () => loadPlaylistTracks(playlistId, playlistName)); status.appendChild(b); }
+  };
+  head.querySelector('#pl-back').addEventListener('click', () => renderPlaylistList());
+  head.querySelector('#pl-play').addEventListener('click', () => { if (plView.shown.length) playFromBrowse(plView.shown, 0); });
+  head.querySelector('#pl-shuffle').addEventListener('click', () => { if (plView.shown.length) playFromBrowse(shuffled(plView.shown), 0); });
+  head.querySelector('#pl-sort').addEventListener('click', (e) => {
+    const k = (SORTS.findIndex(s => s.id === plView.sort) + 1) % SORTS.length;
+    plView.sort = SORTS[k].id;
+    e.currentTarget.querySelector('span').textContent = SORTS[k].label;
+    renderPlaylistRows();
+  });
+  let filterTimer = 0;
+  head.querySelector('#pl-filter').addEventListener('input', (e) => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(() => { plView.query = e.target.value; renderPlaylistRows(); }, 120);
+  });
+  head.querySelector('#pl-filter').addEventListener('keydown', (e) => {
+    e.stopPropagation();                                   // typing must not trigger player shortcuts
+    if (e.key === 'Escape') { e.target.value = ''; plView.query = ''; renderPlaylistRows(); e.target.blur(); }
+    if (e.key === 'Enter' && plView.shown.length) playFromBrowse(plView.shown, 0);
+  });
+  locate.addEventListener('click', () => locatePlayingInPlaylist());
+
+  // 1. What we remember shows at once.
+  const cached = playlistStore.get(playlistId);
+  if (cached) {
+    plView.all = cached.songs;
+    renderPlaylistRows();
+    locatePlayingInPlaylist(false);
+    if (cached.stamp === stamp) return;                    // nothing changed since: no download at all
+    say('正在更新…');
+  } else {
+    rows.innerHTML = Array.from({ length: 8 }, () => '<div class="song-item skeleton"><div class="song-thumb-placeholder"></div><div class="song-info"><div class="sk-line"></div><div class="sk-line short"></div></div></div>').join('');
+  }
+  // 2. Then the current list from the server (a long playlist is one big response, so it gets time).
   try {
-    // A long playlist is one big response: give it far longer than a normal call (slow Wi-Fi, phone hotspot).
     const data = await api(`/playlist/track/all?id=${playlistId}&limit=1000&timestamp=${Date.now()}`, { timeout: 30000 });
-    const songs = data.songs || [];
-    wrap.removeChild(loading);
-    // Render song items in mylist-wrap
-    const label = document.createElement('div');
-    label.className = 'section-label';
-    label.textContent = playlistName;
-    wrap.appendChild(label);
-    songs.forEach((song, i) => {
-      const artistStr = song.ar ? song.ar.map(a => a.name).join(' / ') : '未知歌手';
-      const dur = song.dt ? formatTime(song.dt / 1000) : '';
-      const picUrl = song.al?.picUrl || '';
-      const div = document.createElement('div');
-      div.className = 'song-item';
-      div.dataset.idx = i;
-      div.dataset.songId = song.id;
-      let thumbHtml = picUrl
-        ? `<img class="song-thumb" src="${escHtml(picUrl)}?param=80y80" alt="" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"><div class="song-thumb-placeholder" style="display:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`
-        : `<div class="song-thumb-placeholder"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3v12.5A4 4 0 105 19V9l10-2v8.5A4 4 0 1011 19V7L9 3z"/></svg></div>`;
-      div.innerHTML = `
-        ${thumbHtml}
-        <div class="song-info">
-          <div class="song-name">${escHtml(song.name)}</div>
-          <div class="song-artist">${escHtml(artistStr)}</div>
-        </div>
-        <div class="eq-icon"><span></span><span></span><span></span></div>
-        ${dur ? `<div class="song-dur">${dur}</div>` : ''}
-      `;
-      bindSongItem(div, song, () => playFromBrowse(songs, i));
-      wrap.appendChild(div);
-    });
+    const songs = (data.songs || []).map(slimSong);
+    playlistStore.set(playlistId, stamp, songs);
+    if (plView.id !== playlistId) return;                  // the listener has already moved on
+    plView.all = songs;
+    say('');
+    renderPlaylistRows();
+    if (!cached) locatePlayingInPlaylist(false);
   } catch (e) {
-    if (activePlaylistId !== playlistId) return;      // the listener has already moved on
-    loading.textContent = friendlyNetError(e) + '。';
-    const retry = document.createElement('button');
-    retry.type = 'button'; retry.className = 'retry-btn'; retry.textContent = '再试一次';
-    retry.addEventListener('click', () => loadPlaylistTracks(playlistId, playlistName));
-    loading.appendChild(retry);
+    if (plView.id !== playlistId) return;
+    if (cached) say(`${friendlyNetError(e)}，先显示上次保存的内容。`, true);
+    else { rows.innerHTML = ''; say(friendlyNetError(e) + '。', true); }
   }
 }
 
@@ -6790,6 +6995,7 @@ document.getElementById('tab-search').addEventListener('click', () => {
   document.getElementById('tab-mylist').classList.remove('active');
   document.getElementById('playlist-wrap').style.display = 'block';
   document.getElementById('mylist-wrap').style.display = 'none';
+  document.getElementById('pl-locate')?.classList.add('hidden');
 });
 
 document.getElementById('tab-mylist').addEventListener('click', () => {
@@ -6797,8 +7003,10 @@ document.getElementById('tab-mylist').addEventListener('click', () => {
   document.getElementById('tab-search').classList.remove('active');
   document.getElementById('playlist-wrap').style.display = 'none';
   document.getElementById('mylist-wrap').style.display = 'block';
-  // Always refetch so playlist changes made elsewhere (phone/web) show up immediately.
-  if (userUid) loadUserPlaylists(userUid);
+  // Refetch so playlist changes made elsewhere (phone/web) show up, but never throw the
+  // listener out of the playlist they are in the middle of browsing.
+  if (userUid && plView.id == null) loadUserPlaylists(userUid);
+  else updatePlaylistLocate();
 });
 
 document.getElementById('back-to-playlists').addEventListener('click', () => {
