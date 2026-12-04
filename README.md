@@ -163,6 +163,12 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **Modes blend.** Changing mode is never a cut: the orb draws into a point
   while the galaxy or aurora opens out (about 0.6 s), and the 流光 canvas and
   the 动漫 picture crossfade with the 3D scene.
+- **Night sky.** The backdrop is a shader sky: a deep top-to-horizon gradient,
+  a soft low band of light in the cover's main colour that breathes with the
+  bass, and two faint, slowly drifting cloud layers in its second colour
+  (dithered, so the dark gradient does not band). The old hill silhouettes are
+  gone, and the blurred-cover wash is much quieter, so covers with mixed
+  colours no longer turn the scene grey.
 - **Colour follows the cover.** The bottom-bar colour dots were removed: each
   song's cover already sets the orb, rings and accent colours, so a manual
   picker only fought it.
