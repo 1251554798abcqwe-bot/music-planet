@@ -3789,6 +3789,7 @@ let _envFrame = 0;
 // Song-change transition: the orb inhales, then flares in the new colours.
 let _songTransAt = -10;
 let _tColor1 = new THREE.Color(0x2A0B3D);
+let _glare = 0, _glareTarget = 0;   // how light the current colours are (0 deep .. 1 very light)
 const _tColor3 = new THREE.Color(0xb070ff);   // second line colour target (colour mixer)
 let _tColor2 = new THREE.Color(0x7A2CFF);
 let _mixHue = 0, _mixCssFrame = 0;
@@ -4652,6 +4653,9 @@ function animate() {
         + (snareHit * 0.35 + gridPulse * 0.18 + hatHit * 0.12) * VIZ.groove) * VIZ.glow;
       // Large glowing surfaces (aurora) need less bloom than thin lines (orb).
       bloomPass.strength *= 1 - 0.55 * presence.aurora - 0.2 * presence.galaxy;
+      // Light colours bloom to white much sooner than deep ones (user: "浅颜色的亮 太亮了").
+      _glare += (_glareTarget - _glare) * Math.min(1, delta * 2);
+      bloomPass.strength *= 1 - 0.42 * _glare;
       renderWithBloom();
     } else {
       renderer.render(scene, camera);
@@ -4692,6 +4696,7 @@ function applyAccentColor(cssColor, threeColor, palette = null) {
   // the cover's two colours, each tuned for its own hue, plus mixes of the two.
   if (!palette) { const hsl = {}; threeColor.getHSL(hsl); palette = { primary: [hsl.h, hsl.s, hsl.l], secondary: [hsl.h, hsl.s, hsl.l], vivid: hsl.s > 0.12 }; }
   const mix = mixScene(palette);
+  _glareTarget = mix.glare;
   const col = (c) => new THREE.Color().setHSL(c[0], c[1], c[2]);
 
   const accent = col(mix.ui), accent2 = col(mix.ui2);

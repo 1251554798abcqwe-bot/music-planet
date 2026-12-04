@@ -63,3 +63,15 @@ test('extractPalette picks blue + pink from a blue/teal/pink image', () => {
   assert.ok(hueDistance(pal.primary[0], 0.57) < 0.05, `primary hue ${pal.primary[0]}`);
   assert.ok(hueDistance(pal.secondary[0], 0.93) < 0.05, `secondary hue ${pal.secondary[0]}`);
 });
+
+test('light colours are calmed: cyan and yellow come out no brighter than they went in, violet is untouched', async () => {
+  const { luminance, calm } = await import('../app/colour-mixer.js');
+  assert.ok(luminance([0.5, 0.9, 0.55]) > luminance([0.76, 0.9, 0.65]), 'cyan is brighter to the eye than violet');
+  const cyan = [0.5, 0.9, 0.6], violet = [0.76, 0.9, 0.5];
+  assert.ok(calm(cyan)[2] < cyan[2]);
+  assert.equal(calm(cyan)[0], cyan[0]);
+  assert.deepEqual(calm(violet), violet);
+  const light = mixScene({ primary: [0.5, 0.8, 0.5], secondary: [0.16, 0.8, 0.5], vivid: true });
+  const deep = mixScene({ primary: [0.76, 0.8, 0.5], secondary: [0.68, 0.8, 0.5], vivid: true });
+  assert.ok(light.glare > 0.6 && deep.glare < 0.2, `${light.glare} ${deep.glare}`);
+});
