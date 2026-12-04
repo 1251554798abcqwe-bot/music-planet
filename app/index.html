@@ -1851,6 +1851,7 @@ import { mixScene } from './colour-mixer.js';
 import { bestOf, UrlCache } from './song-loader.js';
 import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP } from './crossfade.js';
 import { createGalaxy, createAurora, easePresence } from './visual-modes.js';
+import { FluidSpin } from './fluid-drag.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES, decodeAnimation, syncedFrame } from './anime-stage.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
@@ -1970,6 +1971,8 @@ const vertexShader = `
   uniform float uBeatFlash;
   uniform float uSpikeMul;
   uniform float uKick;
+  uniform vec3 uSlosh;     // world-space lean of the soft body while it is dragged
+  uniform float uRipple;   // 0..1 surface ripples set off by the drag
 
   varying vec3 vNormal;
   varying vec3 vPosition;
@@ -2058,12 +2061,24 @@ const vertexShader = `
     float displacement = noise * (0.030 + spikeAmp)
                        + windDrift + idleBreath;
 
+    // Water-like drag: ripples run across the surface along the direction of the
+    // lean (wavefronts leave the leading side and fade), and the whole body
+    // leans — the side facing the lean bulges, the far side is drawn in.
+    float sloshLen = length(uSlosh);
+    vec3 sloshDir = sloshLen > 1e-5 ? uSlosh / sloshLen : vec3(0.0, 1.0, 0.0);
+    float facing = dot(vNormal, sloshDir);
+    if (uRipple > 0.001) {
+      displacement += sin(facing * 9.0 - uTime * 7.5) * 0.05 * uRipple * (0.55 + 0.45 * facing);
+    }
+
     vDisplacement = displacement;
 
     // Q3 fix: pass DISPLACED world position so Fresnel uses actual surface point
     vec3 displaced = position + normal * displacement;
-    vPosition = (modelMatrix * vec4(displaced, 1.0)).xyz;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
+    vec4 world = modelMatrix * vec4(displaced, 1.0);
+    world.xyz += uSlosh * (0.30 + 0.70 * facing);
+    vPosition = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
 
@@ -2327,6 +2342,8 @@ const sphereMat = new THREE.ShaderMaterial({
     uFlux:       { value: 0 },
     uSpikeMul:   { value: 1 },
     uKick:       { value: 0 },
+    uSlosh:      { value: new THREE.Vector3() },
+    uRipple:     { value: 0 },
   },
   wireframe: true,
   transparent: true,
@@ -3382,7 +3399,9 @@ let _immBlend = 0;   // 0..1, eased in animate() for the camera move
 const playSpeed = { rate: 1, pitch: false, eased: 1 };
 let _warmFrames = 4;
 // Drag on the scene to turn the centre-piece by hand (orb, or the galaxy disc).
-const grab = { down: false, x: 0, y: 0, t: 0, vx: 0, vy: 0, moved: 0 };
+const grab = { down: false, x: 0, y: 0, t: 0 };
+const fluid = new FluidSpin();
+const _sloshR = new THREE.Vector3(), _sloshU = new THREE.Vector3();
 let _modeFadeUntil = 0;   // both canvases render until this time during a mode crossfade
 if (localStorage.getItem('mp_roma') === '0') document.body.classList.add('no-roma');
 // Count-in: target set by tickImmersiveLyrics, eased in animate().
@@ -3841,6 +3860,7 @@ window.__nebulaDebug = {
   get rawKick() { return audioFeatures ? audioFeatures.kickFlux : 0; },   // undelayed: the sound being analysed now
   get latency() { return { output: audioCtx?.outputLatency, base: audioCtx?.baseLatency, syncMs: VIZ.syncMs, visualDelay: playbackDelay(audioCtx, VIZ.syncMs, LOOKAHEAD, REACTION_LEAD), sampleRate: audioCtx?.sampleRate }; },
   get orbRot() { return [sphere.rotation.x, sphere.rotation.y]; },
+  get fluid() { return { wx: fluid.wx, sx: fluid.sx, sy: fluid.sy, ripple: fluid.ripple }; },
   get animeFrame() { return anime.animFrame; }, get tempoLocked() { return tempoEst.bpm > 0 && !tempo.awaiting; },
   // Both decks: which is current, where it is, and its fade gain right now.
   get decks() { return DECKS.map(el => ({ current: el === audio, playing: !el.paused && !el.ended, t: +el.currentTime.toFixed(2), gain: +(deckGain.get(el)?.gain.value ?? el._level ?? 1).toFixed(3) })); },
@@ -3943,13 +3963,23 @@ function animate() {
   const ring = kickSwell.update(delta);
   sphere.rotation.y += delta * (0.10 * playSpeed.eased + ring * 2.2);
   sphere.rotation.x += delta * (0.03 * playSpeed.eased + ring * 0.6);
-  // Drag-to-spin: after release the orb coasts on the throw and eases back
-  // into its own steady turn (about 1.5 s).
-  if (!grab.down && (grab.vx || grab.vy)) {
-    sphere.rotation.y += grab.vx * delta; sphere.rotation.x += grab.vy * delta;
-    galaxy.nudge(grab.vx * delta, 0);
-    const k = Math.exp(-delta / 0.9); grab.vx *= k; grab.vy *= k;
-    if (Math.abs(grab.vx) + Math.abs(grab.vy) < 0.01) grab.vx = grab.vy = 0;
+  // Drag feels like water (fluid-drag.js): the spin eases toward the pointer,
+  // glides after release, and the soft body leans and ripples with every
+  // change of speed.
+  if (fluid.active) {
+    const turn = fluid.step(delta);
+    sphere.rotation.y += turn.turnX; sphere.rotation.x += turn.turnY;
+    galaxy.nudge(turn.turnX, fluid.sy * 0.02);
+    // Lean in world space: screen-right and screen-up of the camera.
+    _sloshR.setFromMatrixColumn(camera.matrixWorld, 0); _sloshU.setFromMatrixColumn(camera.matrixWorld, 1);
+    sphereMat.uniforms.uSlosh.value.copy(_sloshR).multiplyScalar(-fluid.sx * 0.45).addScaledVector(_sloshU, fluid.sy * 0.45);
+    sphereMat.uniforms.uRipple.value = fluid.ripple;
+    // (The glow shells share the orb's shader, so they lean with it; the inner
+    // core is a separate mesh and follows the body's average shift.)
+    coreSphere.position.copy(sphere.position).addScaledVector(sphereMat.uniforms.uSlosh.value, 0.3);
+  } else if (sphereMat.uniforms.uRipple.value !== 0) {
+    sphereMat.uniforms.uSlosh.value.set(0, 0, 0); sphereMat.uniforms.uRipple.value = 0;
+    coreSphere.position.copy(sphere.position);
   }
   // Radius follows the EQ band levels 1:1 — same variables the mini bars
   // render, so bar big = swing big, bar small = swing small. Uniform scale
@@ -4753,25 +4783,21 @@ document.getElementById('three-canvas')?.addEventListener('dblclick', () => setI
   el.style.cursor = 'grab';
   el.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    grab.down = true; grab.x = e.clientX; grab.y = e.clientY; grab.t = performance.now(); grab.vx = grab.vy = 0; grab.moved = 0;
+    grab.down = true; grab.x = e.clientX; grab.y = e.clientY; grab.t = performance.now();
+    fluid.grab();
     el.setPointerCapture(e.pointerId); el.style.cursor = 'grabbing';
   });
   el.addEventListener('pointermove', (e) => {
     if (!grab.down) return;
-    const now = performance.now(), dt = Math.max(0.004, (now - grab.t) / 1000);
-    const dx = (e.clientX - grab.x) * RAD_PER_PX, dy = (e.clientY - grab.y) * RAD_PER_PX;
-    grab.x = e.clientX; grab.y = e.clientY; grab.t = now; grab.moved += Math.abs(dx) + Math.abs(dy);
-    sphere.rotation.y += dx; sphere.rotation.x += dy;
-    galaxy.nudge(dx, dy * 0.5);
-    // Smoothed throw velocity (rad/s), capped so a flick cannot blur the orb.
-    grab.vx = Math.max(-9, Math.min(9, grab.vx * 0.6 + (dx / dt) * 0.4));
-    grab.vy = Math.max(-9, Math.min(9, grab.vy * 0.6 + (dy / dt) * 0.4));
+    const now = performance.now();
+    fluid.move((e.clientX - grab.x) * RAD_PER_PX, (e.clientY - grab.y) * RAD_PER_PX, (now - grab.t) / 1000);
+    grab.x = e.clientX; grab.y = e.clientY; grab.t = now;
   });
   const end = (e) => {
     if (!grab.down) return;
     grab.down = false; el.style.cursor = 'grab';
     try { el.releasePointerCapture(e.pointerId); } catch (_) {}
-    if (performance.now() - grab.t > 120) grab.vx = grab.vy = 0;   // held still before letting go: no throw
+    fluid.release();
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
