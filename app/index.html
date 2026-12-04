@@ -48,15 +48,21 @@
     top: 0; left: 0;
     width: 100%; height: 100%;
     z-index: 0;
-    display: none;
+    opacity: 0; pointer-events: none;
   }
+  /* Mode changes blend: the two canvases crossfade instead of cutting. */
+  #three-canvas, #liquid-canvas { transition: opacity 0.7s ease; }
+  body.mode-liquid #three-canvas { opacity: 0; }
+  body.mode-liquid #liquid-canvas { opacity: 1; }
 
   /* === 动漫 MODE ===
      The user's own picture sits where the orb would be. Edges are feathered
      so it melts into the scene; a blurred copy of the same picture is its
      glow, so the light always matches the art. Petals drift on a 2D canvas. */
   #anime-stage { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
-  #anime-stage.hidden { display: none; }
+  #anime-stage { opacity: 1; transition: opacity 0.5s ease, visibility 0s; }
+  #anime-stage.hidden { opacity: 0; visibility: hidden; transition: opacity 0.5s ease, visibility 0s 0.5s; }
+  #anime-stage.hidden #anime-empty { pointer-events: none; }
   #anime-petals { position: absolute; inset: 0; width: 100%; height: 100%; }
   #anime-frame, #anime-glow {
     position: absolute; left: 50%; top: 45%;
@@ -1717,6 +1723,14 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3c0 5-8 8-8 12a8 8 0 0016 0c0-4-8-7-8-12z"/></svg>
     <span>流光</span>
   </button>
+  <button class="visual-option" data-visual="galaxy">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 7.5c3 0 5.5 1.6 6.5 4"/><path d="M12 16.5c-3 0-5.5-1.6-6.5-4"/><path d="M16.5 12c0 3-1.6 5.5-4 6.5"/><path d="M7.5 12c0-3 1.6-5.5 4-6.5"/></svg>
+    <span>星系</span>
+  </button>
+  <button class="visual-option" data-visual="aurora">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c3-3 6 3 9 0s6-3 9 0"/><path d="M5 10v7M9 11.5v6.5M13 10.5v8M17 9v8"/></svg>
+    <span>极光</span>
+  </button>
   <button class="visual-option" data-visual="anime">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4c1.4 2.6 1.4 4.6 0 6.2C10.6 8.6 10.6 6.6 12 4z"/><path d="M19.6 9.5c-1.7 2.4-3.5 3.3-5.6 2.7 1-1.9 2.8-2.9 5.6-2.7z"/><path d="M4.4 9.5c2.8-.2 4.6.8 5.6 2.7-2.1.6-3.9-.3-5.6-2.7z"/><path d="M8 18.6c.4-2.9 1.7-4.4 3.8-4.6-.2 2.2-1.5 3.8-3.8 4.6z"/><path d="M16 18.6c-2.3-.8-3.6-2.4-3.8-4.6 2.1.2 3.4 1.7 3.8 4.6z"/></svg>
     <span>动漫</span>
@@ -1834,6 +1848,7 @@ import { buildLyrics, parseLRC, activeLineIndex, wordProgress, matchTranslations
 import { extractPalette } from './palette.js';
 import { bestOf, UrlCache } from './song-loader.js';
 import { fadeCurve, autoAdvanceNow, MANUAL_OVERLAP } from './crossfade.js';
+import { createGalaxy, createAurora, easePresence } from './visual-modes.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES } from './anime-stage.js';
 import { AudioFeatures, BeatDetector, TempoTracker, KickSwell, DelayLine, frameDecay, playbackDelay } from './audio-analysis.js';
@@ -2872,6 +2887,23 @@ backGlow.position.set(0, 0.1, -1.6);
 backGlow.scale.setScalar(6);
 backGlow.renderOrder = -1;
 scene.add(backGlow);
+// ── Centre-pieces that can stand in for the orb ───────────────────────
+// Each has a 0..1 presence eased in animate(): changing mode is a blend (the
+// orb draws in while the galaxy opens out of the same point, and so on).
+const galaxy = createGalaxy(THREE, { glowTexture: backGlowTex });
+galaxy.object.position.set(0, 0.1, 0);
+scene.add(galaxy.object);
+const aurora = createAurora(THREE);
+scene.add(aurora.object);
+const presence = { orb: 1, galaxy: 0, aurora: 0 };
+const PRESENCE_TARGET = {
+  planet: { orb: 1, galaxy: 0, aurora: 0 },
+  galaxy: { orb: 0, galaxy: 1, aurora: 0 },
+  aurora: { orb: 0, galaxy: 0, aurora: 1 },
+  anime:  { orb: 0, galaxy: 0, aurora: 0 },
+  liquidAura: { orb: 1, galaxy: 0, aurora: 0 },
+};
+
 function applyBackdropTint(c) {
   c.getHSL(_bdHsl);
   const h = _bdHsl.h, sat = Math.min(_bdHsl.s, 0.7);
@@ -3052,10 +3084,11 @@ const _specAxis = new THREE.Vector3(0, 0, 1);
 const _specColor = new THREE.Color();
 
 let _ringVis = 0;   // 0..1: ring fades in with the music, out when paused or quiet
-function updateSpectrumRing(levels, orbScale, dt) {
+function updateSpectrumRing(levels, orbScale, dt, allow = true) {
   const amount = VIZ.spectrum;
-  const want = amount > 0 && levels && !audio.paused ? Math.min(1, 0.5 + _sAudio * 1.6) : 0;
-  _ringVis += (want - _ringVis) * (1 - Math.exp(-dt / 0.8));
+  const want = allow && amount > 0 && levels && !audio.paused ? Math.min(1, 0.5 + _sAudio * 1.6) : 0;
+  // Fades with the music; steps aside faster when another centre-piece takes over.
+  _ringVis += (want - _ringVis) * (1 - Math.exp(-dt / (allow ? 0.8 : 0.25)));
   specRing.visible = _ringVis > 0.01;
   if (!specRing.visible) return;
   specRing.position.copy(sphere.position);
@@ -3268,6 +3301,7 @@ let time = 0;
 const immersive = { on: false, uiTimer: 0, titleTimer: 0, shownLine: -2, spans: [] };
 let _immBlend = 0;   // 0..1, eased in animate() for the camera move
 const playSpeed = { rate: 1, pitch: false, eased: 1 };
+let _modeFadeUntil = 0;   // both canvases render until this time during a mode crossfade
 if (localStorage.getItem('mp_roma') === '0') document.body.classList.add('no-roma');
 // Count-in: target set by tickImmersiveLyrics, eased in animate().
 const countIn = { target: 0, blend: 0, flash: 0, n: 0, on: false, focusOp: -1 };
@@ -3568,7 +3602,7 @@ function _renderLiquidAura(dt) {
 
 function _animateLiquid() {
   requestAnimationFrame(_animateLiquid);
-  if (state.visualMode !== 'liquidAura' || document.hidden) return;
+  if ((state.visualMode !== 'liquidAura' && performance.now() > _modeFadeUntil) || document.hidden) return;
   const now = performance.now() / 1000;
   if (_laLastFrameTime === 0) _laLastFrameTime = now;
   const dt = Math.min(now - _laLastFrameTime, 0.05);
@@ -3643,8 +3677,7 @@ function setAnimeActive(on) {
   anime.changeBtn.classList.toggle('hidden', !on);
   anime.empty.classList.toggle('hidden', !on || !!anime.url);
   if (!on) { anime.video.pause(); anime.petals.clear(); }
-  // The orb steps aside while the picture is shown (background stays).
-  for (const o of [sphere, glowSphere1, glowSphere2, coreSphere]) o.visible = !on;
+  // (The orb steps aside through its presence value — see PRESENCE_TARGET.)
 }
 
 const _animeProj = new THREE.Vector3();
@@ -3709,7 +3742,7 @@ function animate() {
     // Orbital tilt jolt — rings tip toward viewer on each beat, spring back via lerp
     // (no orbit jolt — rings stay steady)
     // Kick swell: size scales with hit strength, length with the measured tempo
-    if (beatStrength > 0.75) burstSparks(beatStrength, sphere.scale.x);
+    if (beatStrength > 0.75 && presence.orb > 0.9) burstSparks(beatStrength, sphere.scale.x);
     // Measured on real songs (Dec 2026): the old swell was ~5% per beat and read
     // as a still ball. This one is ~10% per beat, still under the 1.12 cap.
     kickSwell.strike(Math.min((0.11 + beatStrength * 0.08) * VIZ.ring, 0.24), beatDetector.interval * 1.5);
@@ -3800,9 +3833,18 @@ function animate() {
   const _rest = -0.04 * Math.min(1, _sAudio * 3);
   const _grow = _rest + _breathe * 0.45 + bandRadial + ring - _inhale;
   const sScale = Math.max(0.86, _grow > 0.08 ? 1.08 + 0.04 * Math.tanh((_grow - 0.08) / 0.04) : 1.0 + _grow);
-  sphere.scale.set(sScale, sScale, sScale);
+  // Mode blend: ease each centre-piece toward its target presence (~0.6 s).
+  const _pt = PRESENCE_TARGET[state.visualMode] || PRESENCE_TARGET.planet;
+  const _pk = 1 - Math.exp(-delta / 0.28);
+  presence.orb += (_pt.orb - presence.orb) * _pk;
+  presence.galaxy += (_pt.galaxy - presence.galaxy) * _pk;
+  presence.aurora += (_pt.aurora - presence.aurora) * _pk;
+  const _orbE = easePresence(presence.orb);
+  const _orbOn = _orbE > 0.004;
+  sphere.visible = glowSphere1.visible = glowSphere2.visible = coreSphere.visible = _orbOn;
+  sphere.scale.setScalar(Math.max(sScale * _orbE, 0.0001));
   _dbg.scale = sScale; _dbg.swell = ring; _dbg.bass = _sBass;
-  updateSpectrumRing(spectrumLevels, sScale, delta);
+  updateSpectrumRing(spectrumLevels, sScale, delta, state.visualMode === 'planet' || state.visualMode === 'liquidAura');
   updateAmbient();
   updateSparks(delta);
 
@@ -3890,10 +3932,10 @@ function animate() {
   _glowTarget.copy(sphereMat.uniforms.uColor2.value).lerp(_themeAccentColor, _themeRimBlend);
   coreMat.uniforms.uGlowColor.value.lerp(_glowTarget, 0.04);
   haloMat.uniforms.uGlowColor.value.lerp(_glowTarget, 0.04);
-  coreSphere.scale.setScalar(coreScale);
+  coreSphere.scale.setScalar(Math.max(coreScale * _orbE, 0.0001));
   // Glow layers breathe with audio — expand outward on bass/beat for dynamic halo
-  glowSphere1.scale.setScalar(1.008 + _sBass * 0.025 + beatFlash * 0.040);
-  glowSphere2.scale.setScalar(1.022 + _sBass * 0.050 + beatFlash * 0.080);
+  glowSphere1.scale.setScalar(Math.max((1.008 + _sBass * 0.025 + beatFlash * 0.040) * _orbE, 0.0001));
+  glowSphere2.scale.setScalar(Math.max((1.022 + _sBass * 0.050 + beatFlash * 0.080) * _orbE, 0.0001));
   // Slight independent drift so the two glow layers show parallax vs the main sphere
   glowSphere1.rotation.x = Math.sin(time * 0.07) * 0.14;
   glowSphere1.rotation.z = Math.cos(time * 0.05) * 0.09;
@@ -4137,12 +4179,19 @@ function animate() {
   backGlowMat.opacity = audio.paused ? 0.03 : Math.min(0.14, 0.025 + _sBass * 0.025 + kickSwell.value * 0.25);
   backGlow.scale.setScalar(6 * (1 + kickSwell.value * 0.4));
   backGlow.visible = !anime.active;
+  backGlowMat.opacity *= 1 - 0.6 * presence.aurora;
   maybeAutoAdvance();
   updateAnime(delta, time, { ring, bassPulse: _bassPulse, breathe: _breathe, time,
     beatFlash, snare: snareHit * VIZ.groove, hat: hatHit * VIZ.groove, grid: gridPulse * VIZ.groove, energy: _sAudio });
-  if (anime.active) specRing.visible = false;
+  {
+    const m = { dt: delta, time, kick: ring, bass: _sBass, mid: _sMid, high: _sHigh, bassPulse: _bassPulse,
+      light: Math.min(1, beatFlash * 0.5 + (snareHit * 0.5 + hatHit * 0.25 + gridPulse * 0.25) * VIZ.groove),
+      speed: playSpeed.eased, colorA: sphereMat.uniforms.uColor2.value, colorB: _envCurrent, pxScale: renderer.domElement.height };
+    galaxy.setPresence(presence.galaxy); galaxy.update(m);
+    aurora.setPresence(presence.aurora); aurora.update(m);
+  }
 
-  if (state.visualMode !== 'liquidAura') {
+  if (state.visualMode !== 'liquidAura' || performance.now() < _modeFadeUntil) {
     // Glow swells with the bass and flares on each kick; 辉光强度 = 0 turns bloom off.
     bloomPass.enabled = VIZ.glow > 0;
     if (bloomPass.enabled) {
@@ -4150,6 +4199,8 @@ function animate() {
       const _flare = _st > 0.35 && _st < 3 ? Math.exp(-(_st - 0.35) / 0.6) * 1.1 : 0;
       bloomPass.strength = (0.62 + _sBass * 0.40 + beatFlash * 0.60 + kickSwell.value * 2.0 + _flare + countIn.flash * 1.2
         + (snareHit * 0.35 + gridPulse * 0.18 + hatHit * 0.12) * VIZ.groove) * VIZ.glow;
+      // Large glowing surfaces (aurora) need less bloom than thin lines (orb).
+      bloomPass.strength *= 1 - 0.55 * presence.aurora - 0.2 * presence.galaxy;
       renderWithBloom();
     } else {
       renderer.render(scene, camera);
@@ -5270,6 +5321,8 @@ const VISUAL_MODE_LABELS = {
   bars:       '频谱柱阵',
   liquidAura: '流光灵韵',
   anime:      '动漫',
+  galaxy:     '星系',
+  aurora:     '极光',
 };
 
 function applyVisualMode(mode, silent = false) {
@@ -5286,13 +5339,13 @@ function applyVisualMode(mode, silent = false) {
     visualBtn.title = `视觉模式：${VISUAL_MODE_LABELS[mode]}`;
   }
   // Show/hide the correct canvas
-  const threeCanvas  = document.getElementById('three-canvas');
-  const liquidCanvas = document.getElementById('liquid-canvas');
   const isLiquid = mode === 'liquidAura';
-  if (threeCanvas)  threeCanvas.style.display  = isLiquid ? 'none'  : 'block';
-  if (liquidCanvas) liquidCanvas.style.display = isLiquid ? 'block' : 'none';
+  const wasLiquid = document.body.classList.contains('mode-liquid');
+  document.body.classList.toggle('mode-liquid', isLiquid);
+  // Both canvases keep drawing while they crossfade (0.7 s), then the hidden one rests.
+  if (isLiquid !== wasLiquid) _modeFadeUntil = performance.now() + (silent ? 0 : 800);
   // Reset liquid frame timer so first frame has zero dt
-  if (isLiquid) _laLastFrameTime = 0;
+  if (isLiquid && !wasLiquid) _laLastFrameTime = 0;
   setAnimeActive(mode === 'anime');
   if (!silent) showToast(`视觉模式：${VISUAL_MODE_LABELS[mode]}`);
 }
