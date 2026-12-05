@@ -1895,6 +1895,101 @@
   #qr-close:hover { background: rgba(255,255,255,0.12); }
   #phone-submit { border: 0; border-radius: 999px; background: #fff; color: #0c0916; font-weight: 600; }
   #login-hint[data-state="down"] { border-color: rgba(255,190,110,0.35); }
+
+  /* ═══════════════════════════════════════════════════════════════════
+     FEEL — how the interface responds, on one small set of rules.
+       · every control answers a press at once (about a tenth of a second)
+       · things that appear grow out of where they were asked for, quickly
+       · anything that changes under you (song title, play state) changes
+         softly instead of snapping
+       · nothing moves unless you did something; all of it is switched off
+         when the system asks for reduced motion
+     One easing curve and three durations are used everywhere.
+     ═══════════════════════════════════════════════════════════════════ */
+  :root {
+    --t-press: 110ms; --t-ui: 220ms; --t-sheet: 340ms;
+    --ease: cubic-bezier(0.22, 0.8, 0.22, 1);
+  }
+  body { cursor: default; -webkit-user-select: none; user-select: none; }
+  input, textarea, .lyric-line { -webkit-user-select: text; user-select: text; }
+  input { caret-color: var(--accent2, #b070ff); }
+  ::selection { background: rgba(255,255,255,0.22); }
+
+  /* Press: the control gives a little under the pointer */
+  .ctrl-btn, .panel-tab, .login-tab, .visual-option, .retry-btn, .pl-actions button, .pl-round, #login-btn, #login-hint-btn,
+  #qr-close, #phone-submit, #update-pill button, #pl-locate, .song-item, .my-playlist-item {
+    transition: transform var(--t-press) var(--ease), background-color var(--t-press) linear, color var(--t-press) linear, border-color var(--t-press) linear, box-shadow var(--t-ui) var(--ease), opacity var(--t-press) linear;
+  }
+  .ctrl-btn:active, .panel-tab:active, .login-tab:active, .visual-option:active, .retry-btn:active, .pl-actions button:active,
+  .pl-round:active, #login-btn:active, #login-hint-btn:active, #qr-close:active, #phone-submit:active, #update-pill button:active { transform: scale(0.94); }
+  #pl-locate:active { transform: translateX(-50%) scale(0.95); }
+  .song-item:active, .my-playlist-item:active { transform: scale(0.985); }
+  #btn-play-pause:active { transform: scale(0.93); }
+  .pl-primary:hover { transform: none; }
+
+  /* One focus ring for keyboard use */
+  :is(button, [role="button"], input, [tabindex]):focus-visible { outline: 2px solid rgba(255,255,255,0.55); outline-offset: 2px; }
+  #search-input:focus-visible, .pl-filter input:focus-visible { outline: none; }
+
+  /* Things that appear: from where they were asked for */
+  @keyframes feelPop { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
+  @keyframes feelSheet { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+  @keyframes feelFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes feelSwap { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @keyframes feelIcon { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
+  @keyframes feelHeart { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
+  #tuner-panel:not(.hidden), #visual-panel:not(.hidden), #speed-panel:not(.hidden) { animation: feelPop var(--t-ui) var(--ease) both; transform-origin: 85% 100%; }
+  #context-menu:not(.hidden) { animation: feelPop 160ms var(--ease) both; transform-origin: 0 0; }
+  #qr-modal:not(.hidden) { animation: feelFade var(--t-ui) linear both; }
+  #qr-modal:not(.hidden) #qr-box { animation: feelSheet var(--t-sheet) var(--ease) both; }
+  #login-hint:not(.hidden), .pl-status:not(.hidden) { animation: feelSwap var(--t-ui) var(--ease) both; }
+  #pl-head, #pl-rows { animation: feelSwap var(--t-ui) var(--ease) both; }
+
+  /* Things that change under you: softly */
+  .feel-swap { animation: feelSwap 260ms var(--ease) both; }
+  #btn-play-pause svg { animation: feelIcon 150ms var(--ease) both; }
+  #btn-like.liked svg { animation: feelHeart 320ms var(--ease); }
+  #bar-art-wrap img, #bar-art { transition: opacity var(--t-ui) linear; }
+
+  /* Tabs: the highlight slides between the two instead of jumping */
+  #panel-tabs, .login-tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; }
+  #panel-tabs.hidden { display: none; }
+  #panel-tabs::before, .login-tabs::before {
+    content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 8px;
+    background: rgba(255,255,255,0.11); box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+    transition: transform 260ms var(--ease);
+  }
+  #panel-tabs:has(#tab-mylist.active)::before, .login-tabs:has(#tab-phone.active)::before { transform: translateX(100%); }
+  .panel-tab, .login-tab { position: relative; z-index: 1; }
+  .panel-tab.active, .login-tab.active { background: transparent; box-shadow: none; }
+
+  /* Progress and volume: easy to grab, quiet when left alone */
+  #progress-bar-wrap { height: 22px; }
+  .progress-track { transition: height var(--t-press) var(--ease), background-color var(--t-press) linear; }
+  #progress-bar-wrap:hover .progress-track { height: 6px; background: rgba(255,255,255,0.16); border-radius: 3px; }
+  #progress-fill { box-shadow: none; border-radius: inherit; }
+  #progress-fill::after { width: 12px; height: 12px; right: -6px; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,0.5); transition: transform var(--t-press) var(--ease); }
+  #progress-tooltip { border-radius: 7px; background: rgba(20,16,32,0.92); border: 1px solid var(--hair); color: var(--ink-1); font-size: 11px; font-variant-numeric: tabular-nums; }
+  #volume-slider::-webkit-slider-thumb { transition: transform var(--t-press) var(--ease); }
+  #volume-slider:hover::-webkit-slider-thumb { transform: scale(1.2); }
+  #volume-slider:active::-webkit-slider-thumb { transform: scale(1.05); }
+
+  /* Scrollbars stay out of the way until the list is being used */
+  #playlist-wrap::-webkit-scrollbar-thumb, #mylist-wrap::-webkit-scrollbar-thumb, #pl-rows::-webkit-scrollbar-thumb, #lyrics-wrap::-webkit-scrollbar-thumb { background-color: transparent; }
+  #playlist-wrap:hover::-webkit-scrollbar-thumb, #mylist-wrap:hover::-webkit-scrollbar-thumb, #pl-rows:hover::-webkit-scrollbar-thumb { background-color: rgba(255,255,255,0.16); }
+
+  /* Type: a little tighter at larger sizes, balanced line breaks in lyrics */
+  .pl-title, #qr-box h3 { letter-spacing: -0.015em; }
+  .lyric-line { text-wrap: balance; }
+  #bar-title, .song-name, .pl-name { letter-spacing: -0.006em; }
+  .time-end, #time-current, .song-dur, .pl-sub { font-variant-numeric: tabular-nums; }
+
+  /* Toast: rises a little, then settles */
+  #toast { transition: opacity var(--t-ui) linear, transform var(--t-sheet) var(--ease); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+  }
 </style>
 </head>
 <body>
@@ -2153,6 +2248,19 @@
 </div>
 
 <div id="toast"></div>
+<script>
+  // Song title and artist in the dock change softly instead of snapping.
+  for (const id of ['bar-title', 'bar-artist']) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    let last = el.textContent;
+    new MutationObserver(() => {
+      if (el.textContent === last) return;
+      last = el.textContent;
+      el.classList.remove('feel-swap'); void el.offsetWidth; el.classList.add('feel-swap');
+    }).observe(el, { childList: true, characterData: true, subtree: true });
+  }
+</script>
 <div id="update-pill" role="status" aria-live="polite">
   <span id="update-text"></span>
   <button id="update-get" type="button">下载</button>
