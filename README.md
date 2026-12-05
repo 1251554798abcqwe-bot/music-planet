@@ -10,6 +10,13 @@
 A personal-use Electron desktop app that wraps NetEase Cloud Music (网易云音乐)
 in a custom Three.js/WebGL player interface, packaged for macOS and Windows.
 
+## Try it in your browser
+
+[Open the demo](https://alexwang-engineering.github.io/music-planet/) — the same
+player, running on three short sample tracks made for the demo (no account, no
+install). Pick a track and switch the visual mode from the dock. The demo needs a
+browser with WebGL; your own music needs the desktop app below.
+
 ## Download
 
 Get the latest build from the

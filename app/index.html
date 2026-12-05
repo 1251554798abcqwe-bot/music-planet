@@ -1825,6 +1825,12 @@
   #login-hint { margin: 2px 16px 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.07); border: 1px solid var(--hair);
     font-size: 12.5px; line-height: 1.5; color: var(--ink-2); display: flex; flex-direction: column; gap: 8px; }
   #login-hint.hidden { display: none; }
+  /* Demo mode: no account is needed, so the login controls are hidden and a short note says what this is. */
+  body.demo #login-hint, body.demo #login-btn { display: none !important; }
+  #demo-note { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 40; max-width: min(560px, 92vw);
+    padding: 8px 14px; border-radius: 999px; font-size: 12.5px; line-height: 1.4; text-align: center;
+    color: rgba(255,255,255,0.86); background: rgba(12,9,22,0.62); border: 1px solid var(--hair); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  #demo-note a { color: #fff; font-weight: 600; }
   #login-hint-btn { align-self: flex-start; border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer; background: #fff; color: #0c0916; }
   #login-btn.nudge { animation: loginNudge 1.2s ease 2; }
   @keyframes loginNudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } 40% { box-shadow: 0 0 0 5px rgba(255,255,255,0.22); border-color: rgba(255,255,255,0.5); color: var(--ink-1); } }
@@ -2384,6 +2390,7 @@ import { FluidSpin } from './fluid-drag.js';
 import { SPEEDS, clampSpeed, stepSpeed, speedLabel } from './speed.js';
 import { animeMotion, PetalField, saveAnimeMedia, loadAnimeMedia, isSupportedMedia, MAX_MEDIA_BYTES, decodeAnimation, syncedFrame } from './anime-stage.js';
 import { character, easeCharacter, NEUTRAL } from './colour-character.js';
+import { isDemo, demoApi } from './demo.js';
 import { PlaylistStore, slimSong, filterSongs, sortSongs, SORTS, summarise, playlistStamp, shuffled } from './playlists.js';
 import { AudioFeatures, BeatDetector, TempoTracker, TempoEstimator, KickSwell, DelayLine, FlashLimiter, frameDecay, playbackDelay, LOOKAHEAD, REACTION_LEAD } from './audio-analysis.js';
 
@@ -5033,6 +5040,19 @@ function applyAccentColor(cssColor, threeColor, palette = null) {
 // ===================================================================
 const API = 'http://127.0.0.1:3000';
 
+// Demo mode (?demo, or the public page on github.io): built-in sample tracks
+// answer instead of the NetEase service, so the player runs in any browser.
+const DEMO = isDemo(location);
+if (DEMO) {
+  document.body.classList.add('demo');
+  const note = document.createElement('div');
+  note.id = 'demo-note';
+  note.setAttribute('role', 'note');
+  note.innerHTML = 'Demo: three sample tracks made for this page. Pick one on the left. '
+    + '<a href="https://github.com/alexwang-engineering/music-planet#download" target="_blank" rel="noopener">Get the app</a> to play your own music.';
+  document.body.appendChild(note);
+}
+
 // Login session cookie — captured from QR check body and persisted in localStorage.
 // Passed explicitly as ?cookie= on every request so the API server forwards MUSIC_U to NetEase.
 let sessionCookie = localStorage.getItem('netease_cookie') || '';
@@ -5061,6 +5081,7 @@ function friendlyNetError(e) {
   return '没能加载出来';
 }
 async function api(path, { timeout = 8000 } = {}) {
+  if (DEMO) return demoApi(path, new URL('demo/', location.href).href);
   const sep = path.includes('?') ? '&' : '?';
   const cookieParam = sessionCookie
     ? `${sep}cookie=${encodeURIComponent(sessionCookie)}`
@@ -6761,9 +6782,10 @@ function showToast(msg) {
 // PLAY HISTORY
 // ===================================================================
 const MAX_HISTORY = 20;
-let playHistory = JSON.parse(localStorage.getItem('mp_history') || '[]');
+let playHistory = DEMO ? [] : JSON.parse(localStorage.getItem('mp_history') || '[]');
 
 function addToHistory(song) {
+  if (DEMO) return;   // the demo keeps its three tracks on show instead of a history list
   playHistory = playHistory.filter(s => s.id !== song.id);
   playHistory.unshift({
     id: song.id, name: song.name,
