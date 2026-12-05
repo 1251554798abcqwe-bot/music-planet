@@ -199,7 +199,8 @@ unit-tested in `test/audio-analysis.test.mjs`.
 - **星系 and 极光.** Two more centre-pieces (视觉模式). 星系 is a spiral of
   9,000 stars that turns steadily and swells once per kick, with bass lighting
   the core, mids the arms and highs the rim. 极光 is four curtains of light
-  whose folds drift slowly and rise once per kick. Both take their two colours
+  whose folds drift slowly and rise once per kick, each mirrored faintly on
+  still water below it (the same curtain, flipped and rippled). Both take their two colours
   from the cover, and both keep the orb's rule: kick and bass move things,
   everything else only changes light.
 

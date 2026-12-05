@@ -198,7 +198,7 @@ export function createGalaxy(THREE, { count = 9000, glowTexture = null } = {}) {
 }
 
 const AURORA_VERT = `
-  uniform float uTime, uKick, uPresence, uSeed, uDepth, uBassPulse;
+  uniform float uTime, uKick, uPresence, uSeed, uDepth, uBassPulse, uReflect;
   varying vec2 vUv;
   varying float vFold;
   void main() {
@@ -217,12 +217,15 @@ const AURORA_VERT = `
     p.y = position.y * h + hemWave;
     p.x += sin(uv.y * 2.4 + t * 0.17 + uSeed) * 0.10 * uv.y;
     vFold = fold;
+    // The reflection (the same curtain mirrored onto still water): small ripples push it sideways,
+    // more the further it is from the shoreline.
+    p.x += uReflect * (sin(position.y * 26.0 + uTime * 0.9 + uSeed) * 0.05 + sin(position.y * 61.0 - uTime * 1.4) * 0.02) * (0.3 + uv.y * 1.6);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   }
 `;
 const AURORA_FRAG = `
   uniform vec3 uColorA, uColorB, uColorC;
-  uniform float uTime, uKick, uBass, uMid, uHigh, uLight, uPresence, uSeed, uGain;
+  uniform float uTime, uKick, uBass, uMid, uHigh, uLight, uPresence, uSeed, uGain, uReflect;
   // Rotate a colour's hue by a radians (around the grey axis), then lift its saturation a little.
   vec3 hueRot(vec3 c, float a) { const vec3 k = vec3(0.57735); float ca = cos(a), sa = sin(a); return c * ca + cross(k, c) * sa + k * dot(k, c) * (1.0 - ca); }
   vec3 vivid(vec3 c, float s) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return max(mix(vec3(l), c, s), 0.0); }
@@ -268,13 +271,15 @@ const AURORA_FRAG = `
     beat = 0.7 * (1.0 - exp(-beat / 0.7)) * mix(1.0, 0.45, smoothstep(0.3, 0.75, lum));
     float energy = 0.42 + beat;   // base raised from 0.34: after the flash limit the curtains read a little dark
     float a = (body + hem) * rays * sides * energy * uGain * uPresence * (0.86 + 0.14 * vFold);
+    // On the water the light is much fainter, brightest at the shoreline, and fades with distance.
+    a *= mix(1.0, 0.30 * exp(-v * 2.6), uReflect);
     gl_FragColor = vec4(col * a, a);
   }
 `;
 
-export function createAurora(THREE, { curtains = 4 } = {}) {
+export function createAurora(THREE, { curtains = 4, reflection = true } = {}) {
   const group = new THREE.Group();
-  const mats = [];
+  const mats = [], mirrors = [];
   for (let i = 0; i < curtains; i++) {
     const depth = i / (curtains - 1);            // 0 = nearest, 1 = farthest
     const w = 8 + depth * 9, h = 3.0 + depth * 2.4;
@@ -285,6 +290,7 @@ export function createAurora(THREE, { curtains = 4 } = {}) {
       uLight: { value: 0 }, uPresence: { value: 0 }, uBassPulse: { value: 0 },
       uSeed: { value: 1.3 + i * 2.17 }, uDepth: { value: depth }, uGain: { value: 0.70 - depth * 0.28 },
       uColorA: { value: new THREE.Color(0xb070ff) }, uColorB: { value: new THREE.Color(0x4838a8) }, uColorC: { value: new THREE.Color(0xff70c0) },
+      uReflect: { value: 0 },
     };
     const mat = new THREE.ShaderMaterial({
       vertexShader: AURORA_VERT, fragmentShader: AURORA_FRAG, uniforms,
@@ -297,11 +303,28 @@ export function createAurora(THREE, { curtains = 4 } = {}) {
     mesh.renderOrder = -curtains + i;
     group.add(mesh);
     mats.push(mat);
+    // Its reflection on still water: the same curtain, flipped below its own hem and flattened.
+    // It shares every uniform with the curtain (same objects), so it moves and colours with it.
+    if (reflection) {
+      const rmat = new THREE.ShaderMaterial({
+        vertexShader: AURORA_VERT, fragmentShader: AURORA_FRAG, uniforms: { ...uniforms, uReflect: { value: 1 } },
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
+        side: THREE.DoubleSide, premultipliedAlpha: true,
+      });
+      const mirror = new THREE.Mesh(geo, rmat);
+      mirror.position.copy(mesh.position);
+      mirror.position.y -= 0.04;
+      mirror.scale.y = -0.5;
+      mirror.frustumCulled = false;
+      mirror.renderOrder = mesh.renderOrder - curtains;
+      group.add(mirror);
+      mirrors.push(mirror);
+    }
   }
   group.visible = false;
   let presence = 0, clock = 0;
   return {
-    object: group,
+    object: group, mirrors,
     setPresence(p) { presence = easePresence(p); for (const m of mats) m.uniforms.uPresence.value = presence; group.visible = presence > 0.003; },
     update(m) {
       if (!group.visible) return;
