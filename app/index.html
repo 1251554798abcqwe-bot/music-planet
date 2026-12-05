@@ -6762,11 +6762,16 @@ async function loadUserPlaylists(uid) {
   try {
     const data = await api(`/user/playlist?uid=${uid}&limit=50&timestamp=${Date.now()}`);
     userPlaylists = data.playlist || [];
+    // Remember the list (names, covers, counts) so the tab still has content when NetEase is unreachable.
+    try { localStorage.setItem('mp_playlists', JSON.stringify(userPlaylists.map(p => ({ id: p.id, name: p.name, coverImgUrl: p.coverImgUrl, trackCount: p.trackCount, trackUpdateTime: p.trackUpdateTime })))); } catch (_) {}
     if (plView.id == null) renderPlaylistList();
   } catch (e) {
-    userPlaylists = [];
+    // Keep what is already shown; a failed refresh must not empty the tab.
+    if (!userPlaylists.length) userPlaylists = savedPlaylists();
+    if (plView.id == null) renderPlaylistList();
   }
 }
+function savedPlaylists() { try { return JSON.parse(localStorage.getItem('mp_playlists') || '[]'); } catch { return []; } }
 
 // ── 我的歌单: the playlist browser ────────────────────────────────────
 // Opening a playlist is instant after the first time (its songs are remembered and only
@@ -7051,8 +7056,34 @@ async function checkLogin({ attempts = 5 } = {}) {
     }
   }
   showConnectionNote('down');
+  // Offline, but this Mac has been logged in before: the playlists opened earlier can still be browsed.
+  if (!userPlaylists.length && savedPlaylists().length) {
+    userPlaylists = savedPlaylists();
+    document.getElementById('panel-tabs').classList.remove('hidden');
+    if (plView.id == null) renderPlaylistList();
+  }
+  scheduleReconnect();
   return 'down';
 }
+
+// When NetEase is unreachable the app keeps checking by itself (every 20 s, and at once when the
+// computer comes back online or the window is brought forward), so a change of network heals it
+// without anyone pressing anything.
+let _reconnectTimer = 0, _reconnecting = false;
+function scheduleReconnect() {
+  clearTimeout(_reconnectTimer);
+  _reconnectTimer = setTimeout(tryReconnect, 20000);
+}
+async function tryReconnect() {
+  if (_reconnecting || document.getElementById('login-hint').dataset.state !== 'down') return;
+  _reconnecting = true;
+  clearTimeout(_reconnectTimer);
+  const state = await checkLogin({ attempts: 1 });
+  _reconnecting = false;
+  if (state !== 'down') showToast(state === 'in' ? '已重新连上网易云音乐' : '已连上网易云音乐');
+}
+window.addEventListener('online', () => setTimeout(tryReconnect, 1500));
+window.addEventListener('focus', () => tryReconnect());
 // The note under the search row: asks for a login only when NetEase answered and there is no
 // account; when NetEase cannot be reached at all it says that instead (a saved login is kept).
 function showConnectionNote(state) {
@@ -7061,7 +7092,7 @@ function showConnectionNote(state) {
   box.classList.toggle('hidden', state === 'in');
   box.dataset.state = state;
   if (state === 'out') { text.textContent = '登录你的网易云音乐账号后，才能播放大部分歌曲、看到自己的歌单。'; btn.textContent = '扫码登录'; }
-  if (state === 'down') { text.textContent = '现在连不上网易云音乐，搜索和播放都用不了。可能是这个网络屏蔽了它，换一个网络（比如手机热点）再试。你的登录不会丢。'; btn.textContent = '再试一次'; }
+  if (state === 'down') { text.textContent = '现在连不上网易云音乐，搜索和播放都用不了。可能是这个网络屏蔽了它，换一个网络（比如手机热点）再试。你的登录不会丢。'; btn.textContent = '再试一次（也会自动重试）'; }
 }
 checkLogin();
 
@@ -7155,9 +7186,10 @@ function switchLoginTab(tab) {
 document.getElementById('login-btn').addEventListener('click', () => openLoginModal('qr'));
 document.getElementById('login-hint-btn').addEventListener('click', async (e) => {
   if (document.getElementById('login-hint').dataset.state !== 'down') return openLoginModal('qr');
-  e.currentTarget.disabled = true; e.currentTarget.textContent = '正在重试…';
+  const btn = e.currentTarget;
+  btn.disabled = true; btn.textContent = '正在重试…';
   const state = await checkLogin({ attempts: 2 });
-  e.currentTarget.disabled = false;
+  btn.disabled = false;
   if (state !== 'down') showToast(state === 'in' ? '已连上，欢迎回来' : '已连上网易云音乐');
 });
 document.getElementById('tab-qr').addEventListener('click',    () => switchLoginTab('qr'));
