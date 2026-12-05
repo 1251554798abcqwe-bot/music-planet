@@ -1880,6 +1880,21 @@
   .sk-line.short { width: 36%; background: rgba(255,255,255,0.06); }
   .song-item.skeleton .song-thumb-placeholder { background: rgba(255,255,255,0.08); box-shadow: none; }
   @media (prefers-reduced-motion: no-preference) { .song-item.skeleton { animation: skPulse 1.4s ease-in-out infinite; } @keyframes skPulse { 50% { opacity: 0.55; } } }
+
+  /* Login sheet in the same quiet style as the rest; no broken-image icon while there is no code */
+  #qr-box { background: linear-gradient(180deg, rgba(24,19,38,0.96), rgba(13,10,24,0.96)); border: 1px solid var(--hair); border-radius: 20px; box-shadow: 0 30px 80px rgba(0,0,0,0.6); }
+  #qr-box h3 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink-1); }
+  #qr-box p, #qr-status, #phone-status { color: var(--ink-2); font-size: 12.5px; line-height: 1.6; }
+  .login-tabs { background: rgba(255,255,255,0.06); border-radius: 10px; padding: 3px; gap: 0; }
+  .login-tab { border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); font-weight: 500; }
+  .login-tab.active { background: rgba(255,255,255,0.12); color: var(--ink-1); border: 0; }
+  #qr-img:not([src]) { visibility: hidden; }
+  #qr-img { border-radius: 12px; background: #fff; }
+  #qr-status .retry-btn { margin: 10px 0 0; }
+  #qr-close { border: 1px solid var(--hair); border-radius: 999px; background: rgba(255,255,255,0.06); color: var(--ink-1); }
+  #qr-close:hover { background: rgba(255,255,255,0.12); }
+  #phone-submit { border: 0; border-radius: 999px; background: #fff; color: #0c0916; font-weight: 600; }
+  #login-hint[data-state="down"] { border-color: rgba(255,190,110,0.35); }
 </style>
 </head>
 <body>
@@ -2176,7 +2191,7 @@
     </div>
     <div id="qr-section">
       <p>用手机 App 扫描二维码</p>
-      <img id="qr-img" src="" alt="QR Code">
+      <img id="qr-img" alt="登录二维码">
       <div id="qr-status">正在生成二维码...</div>
     </div>
     <div id="phone-section">
@@ -4878,6 +4893,7 @@ function friendlyNetError(e) {
   const m = String(e?.message || e || '');
   if (e?.name === 'TimeoutError' || /timed out|timeout|aborted/i.test(m)) return '网络太慢，等了很久还没加载出来';
   if (/Failed to fetch|NetworkError|ECONN|ENOTFOUND/i.test(m)) return '连不上网络';
+  if (/^HTTP 50[234]/.test(m)) return '现在连不上网易云音乐';
   if (/^HTTP 5/.test(m)) return '网易云音乐那边暂时出错了';
   return '没能加载出来';
 }
@@ -6716,7 +6732,7 @@ function isLoggedIn() { return document.getElementById('login-btn').classList.co
 function nudgeLogin() {
   const btn = document.getElementById('login-btn');
   btn.classList.remove('nudge'); void btn.offsetWidth; btn.classList.add('nudge');
-  document.getElementById('login-hint')?.classList.remove('hidden');
+  if (document.getElementById('login-hint')?.dataset.state !== 'down') showConnectionNote('out');
 }
 function markLoggedIn(uid) {
   document.getElementById('login-hint')?.classList.add('hidden');
@@ -7018,25 +7034,36 @@ document.getElementById('back-to-playlists').addEventListener('click', () => {
 // ===================================================================
 // CHECK API + LOGIN STATUS ON LOAD
 // ===================================================================
-(async () => {
+// 'in' logged in · 'out' reachable but no account · 'down' NetEase cannot be reached from this network
+async function checkLogin({ attempts = 5 } = {}) {
   // Retry a few times: on a cold packaged-app launch the bundled API server
   // can take 10s+ to boot, and a single 3s check used to race it and lose
   // (login button stuck on "登录" despite a valid saved cookie).
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      await fetch(API + '/search?keywords=test&limit=1', {
-        credentials: 'omit',
-        signal: AbortSignal.timeout(3000),
-      });
       const status = await api(`/login/status?timestamp=${Date.now()}`);
       const uid = status?.data?.profile?.userId ?? status?.profile?.userId;
-      if (uid) markLoggedIn(uid);
-      return;
+      if (uid) { markLoggedIn(uid); showConnectionNote('in'); return 'in'; }
+      showConnectionNote('out');
+      return 'out';
     } catch {
-      await new Promise(r => setTimeout(r, 2500));
+      if (attempt < attempts - 1) await new Promise(r => setTimeout(r, 2500));
     }
   }
-})();
+  showConnectionNote('down');
+  return 'down';
+}
+// The note under the search row: asks for a login only when NetEase answered and there is no
+// account; when NetEase cannot be reached at all it says that instead (a saved login is kept).
+function showConnectionNote(state) {
+  const box = document.getElementById('login-hint');
+  const text = box.querySelector('span'), btn = document.getElementById('login-hint-btn');
+  box.classList.toggle('hidden', state === 'in');
+  box.dataset.state = state;
+  if (state === 'out') { text.textContent = '登录你的网易云音乐账号后，才能播放大部分歌曲、看到自己的歌单。'; btn.textContent = '扫码登录'; }
+  if (state === 'down') { text.textContent = '现在连不上网易云音乐，搜索和播放都用不了。可能是这个网络屏蔽了它，换一个网络（比如手机热点）再试。你的登录不会丢。'; btn.textContent = '再试一次'; }
+}
+checkLogin();
 
 // ===================================================================
 // 网易云 QR LOGIN
@@ -7048,8 +7075,8 @@ async function startQrLogin() {
   const status  = document.getElementById('qr-status');
   const imgEl   = document.getElementById('qr-img');
 
-  status.textContent = '正在生成二维码...';
-  imgEl.src = '';
+  status.textContent = '正在生成二维码…';
+  imgEl.removeAttribute('src');
   modal.classList.remove('hidden');
 
   try {
@@ -7097,7 +7124,12 @@ async function startQrLogin() {
     }, 2000);
 
   } catch (err) {
-    status.textContent = '网络错误: ' + err.message;
+    imgEl.removeAttribute('src');
+    status.textContent = friendlyNetError(err) + '，二维码没能生成。';
+    const again = document.createElement('button');
+    again.type = 'button'; again.className = 'retry-btn'; again.textContent = '再试一次';
+    again.addEventListener('click', () => startQrLogin());
+    status.appendChild(document.createElement('br')); status.appendChild(again);
   }
 }
 
@@ -7121,9 +7153,13 @@ function switchLoginTab(tab) {
 }
 
 document.getElementById('login-btn').addEventListener('click', () => openLoginModal('qr'));
-document.getElementById('login-hint-btn').addEventListener('click', () => openLoginModal('qr'));
-// First run without an account: show the hint once the login check has had time to finish.
-setTimeout(() => { if (!isLoggedIn()) document.getElementById('login-hint').classList.remove('hidden'); }, 3500);
+document.getElementById('login-hint-btn').addEventListener('click', async (e) => {
+  if (document.getElementById('login-hint').dataset.state !== 'down') return openLoginModal('qr');
+  e.currentTarget.disabled = true; e.currentTarget.textContent = '正在重试…';
+  const state = await checkLogin({ attempts: 2 });
+  e.currentTarget.disabled = false;
+  if (state !== 'down') showToast(state === 'in' ? '已连上，欢迎回来' : '已连上网易云音乐');
+});
 document.getElementById('tab-qr').addEventListener('click',    () => switchLoginTab('qr'));
 document.getElementById('tab-phone').addEventListener('click', () => switchLoginTab('phone'));
 document.getElementById('qr-close').addEventListener('click', () => {
