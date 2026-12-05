@@ -1831,6 +1831,7 @@
     padding: 8px 14px; border-radius: 999px; font-size: 12.5px; line-height: 1.4; text-align: center;
     color: rgba(255,255,255,0.86); background: rgba(12,9,22,0.62); border: 1px solid var(--hair); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
   #demo-note a { color: #fff; font-weight: 600; }
+  @media (max-width: 760px) { #demo-note { top: auto; bottom: calc(var(--bar-h) + 34px); border-radius: 16px; } }
   #login-hint-btn { align-self: flex-start; border: 0; border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer; background: #fff; color: #0c0916; }
   #login-btn.nudge { animation: loginNudge 1.2s ease 2; }
   @keyframes loginNudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } 40% { box-shadow: 0 0 0 5px rgba(255,255,255,0.22); border-color: rgba(255,255,255,0.5); color: var(--ink-1); } }
@@ -5048,7 +5049,7 @@ if (DEMO) {
   const note = document.createElement('div');
   note.id = 'demo-note';
   note.setAttribute('role', 'note');
-  note.innerHTML = 'Demo: three sample tracks made for this page. Pick one on the left. '
+  note.innerHTML = 'Demo: three sample tracks made for this page. Press play, or pick a track. '
     + '<a href="https://github.com/alexwang-engineering/music-planet#download" target="_blank" rel="noopener">Get the app</a> to play your own music.';
   document.body.appendChild(note);
 }
@@ -6025,6 +6026,8 @@ if ('mediaSession' in navigator) {
 // ===================================================================
 document.getElementById('btn-play-pause').addEventListener('click', () => {
   initAudio();
+  // Demo on a phone-sized window: the track list is hidden there, so Play starts the first sample track.
+  if (DEMO && state.currentIndex < 0 && _recCache?.length) { playFromBrowse(_recCache, 0); return; }
   if (audio.paused) {
     audio.play().catch(() => {});
   } else {
