@@ -54,6 +54,7 @@ warning. To update later: `git pull && npm run install:mac`.
   desktop host.
 - A playlist browser that opens instantly after the first time (songs are remembered and only re-fetched when the playlist changes), with search inside the playlist, five sort orders, play-all and shuffle, and a button that jumps to the song that is playing.
 - A custom 3D visualiser with user-tunable rhythm and motion controls.
+- One set of interaction rules: every control answers a press in about a tenth of a second, popovers grow from where they were asked for, tab highlights slide, song titles change softly, and all of it switches off under reduced motion.
 - Colour character: the cover's colours also set the scene's manner (red turns faster with sharper spikes, blue breathes slower and deeper, yellow and orange throw more sparks, pink glows wider), following published colour–emotion findings; see `app/colour-character.js`.
 - Beat-driven light is rate-limited to three flashes per second (WCAG 2.3.1); movement is not limited.
 - A quiet interface around the scene: one type scale, three zones with one job each (library sheet, lyrics on the scene, transport dock; the cover and title appear once, in the dock), equal-sized icon buttons and a single solid play button.
